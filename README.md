@@ -42,12 +42,14 @@ request, not three simultaneously full contexts.
 These were the latest upstream versions checked at **2026-09-28 02:24 UTC**.
 The pinned references reproduce that point in time. Gufo v0.39.0 was exactly
 the revision the source build pins; the newer v0.40.0 (2026-12-04) adds the
-DFlash2 drafter for Flash-Next and Qwen4 35B-A3B support, so the `gufo`
-profile now runs the official `ghcr.io/gufo-org/toolboxes` image at `0.40.0`
-with `--speculative dflash2` - upstream's recommended mode, +5% greedy and
-+11% sampled decode over MTP for one user and +10-22% at 4-8 users - while
-the `gufo-build` profile keeps the frozen source revision and the measured
-MTP-4 configuration.
+DFlash2 drafter for Flash-Next and Qwen4 35B-A3B support, and v0.41.0
+(2026-12-08) runs that drafter on Qwen4 too (+8-10% over its built-in MTP
+head) and fixes the qwen4exp rotary embeddings from position 131,072, so the
+`gufo` profile now runs the official `ghcr.io/gufo-org/toolboxes` image at
+`0.41.0` with `--speculative dflash2` - upstream's recommended mode, +5%
+greedy and +11% sampled decode over MTP for one user and +10-22% at 4-8
+users - while the `gufo-build` profile keeps the frozen source revision and
+the measured MTP-4 configuration.
 
 ## Files
 
@@ -63,10 +65,13 @@ MTP-4 configuration.
   `download-halogen` profiles.
 - `gufo_Qwen3.8-Flash-Next_Q4_K_XL/`, `gufo_Qwen4-35B-A3B_Q4_K_XL/`,
   `gufo_Qwen4-35B-A3B_Q6_K_XL/`: standalone Gufo-runtime-only projects,
-  one per model and quant. Each has a one-shot `download` profile and a
-  `serve` profile; the Flash-Next project additionally has
-  `download-dflash2` (the DFlash2 drafter) and `serve-mtp` (the measured
-  MTP-4 configuration). The runtime image tag comes from
+  one per model and quant. Each has a one-shot `download` and
+  `download-dflash2` profile plus `serve` (DFlash2) and `serve-mtp` (the
+  measured MTP configuration for that model). Flash-Next drafts with
+  incoai's drafter; the Qwen4 projects draft with
+  `gufo-org/Qwen4-35B-A3B-DFlash2-GGUF`, the pair pinned by the engine's
+  own lock, and their `serve-mtp` drafts with the MTP head embedded in the
+  quant's weights. The runtime image tag comes from
   `GUFO_RUNTIME_VERSION` and nothing is built inside them.
 - [`tuned/strix-halo-performance/tuned.conf`](tuned/strix-halo-performance/tuned.conf): the host's TuneD profile.
 
@@ -302,12 +307,13 @@ prefill throughput or thermally steady-state behavior.
 ## Image identity
 
 - Gufo official runtime image (default `gufo` profile):
-  `ghcr.io/gufo-org/toolboxes/gufo-runtime:0.40.0` (released 2026-12-04,
-  the first build with the DFlash2 drafter and Qwen4 35B-A3B support). It
-  is one engine revision ahead of the frozen source build; only the
-  `gufo-build` profile still reproduces revision
-  `ca42c1761cc900cd823961e58d9c02ee9bf86133` with the measured MTP-4
-  serve flags.
+  `ghcr.io/gufo-org/toolboxes/gufo-runtime:0.41.0` (released 2026-12-08;
+  0.40.0 was the first build with the DFlash2 drafter and Qwen4 35B-A3B
+  support, 0.41.0 adds the DFlash2 drafter for Qwen4 itself and the
+  qwen4exp long-context fixes). It is two engine revisions ahead of the
+  frozen source build; only the `gufo-build` profile still reproduces
+  revision `ca42c1761cc900cd823961e58d9c02ee9bf86133` with the measured
+  MTP-4 serve flags.
 - Gufo source-built image observed locally (gufo-build profile):
   `sha256:ca42c1761cc900cd823961e58d9c02ee9bf86133`.
   This is a local image ID, not a public download. `docker compose --profile

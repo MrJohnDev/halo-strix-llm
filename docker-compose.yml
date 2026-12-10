@@ -33,7 +33,7 @@ x-runtime: &runtime
   stop_grace_period: 120s
 
 # The two Gufo profiles now intentionally run different speculation modes.
-# gufo builds on the released 0.40.0 engine and the DFlash2 drafter upstream
+# gufo builds on the released 0.41.0 engine and the DFlash2 drafter upstream
 # recommends for Flash-Next; gufo-build stays frozen at the ca42c17 revision
 # of the September comparison, which predates DFlash2 and drafts with the
 # MTP head at the tuned ceiling of 4. Every other flag is identical.
@@ -140,13 +140,15 @@ services:
     <<: *runtime
     profiles: [gufo]
     # Official Gufo runtime image from gufo-org/toolboxes. The 0.40.0 tag
-    # (2026-12-04) adds the DFlash2 drafter for Flash-Next and Qwen4 35B-A3B
-    # support; it is the first release whose serve command uses DFlash2 here.
-    # The frozen comparison revision ca42c1761cc900cd823961e58d9c02ee9bf86133
-    # was the 0.39.0 engine and stays that way in the gufo-build profile.
+    # (2026-12-04) added the DFlash2 drafter for Flash-Next and Qwen4 35B-A3B
+    # support; 0.41.0 (2026-12-08) runs DFlash2 on Qwen4 as well and fixes
+    # the qwen4exp rotary embeddings from position 131,072 and an overwrite
+    # that broke MTP decoding near 125k-token prompts. The frozen comparison
+    # revision ca42c1761cc900cd823961e58d9c02ee9bf86133 was the 0.39.0 engine
+    # and stays that way in the gufo-build profile.
     # The image is amd64-only and carries a fixed gufo account, so keep
     # HOST_UID/HOST_GID at 1000:1000 (rootless Podman: see README).
-    image: ghcr.io/gufo-org/toolboxes/gufo-runtime:0.40.0
+    image: ghcr.io/gufo-org/toolboxes/gufo-runtime:0.41.0
     platform: linux/amd64
     ports:
       - "0.0.0.0:${API_PORT:-18080}:18080"

@@ -1,23 +1,34 @@
 # gufo_Qwen4-35B-A3B_Q4_K_XL
 
 Qwen4-35B-A3B UD-Q4_K_XL on the official
-`ghcr.io/gufo-org/toolboxes/gufo-runtime` image. One project, two profiles:
+`ghcr.io/gufo-org/toolboxes/gufo-runtime` image. One project, four profiles:
 
 | Profile | What it does |
 | --- | --- |
 | `download` | One-shot fetch of the quant + sidecars + engram table, then exits. Builds nothing: reuses the `flash-next-downloader:local` image already built at the repository root. |
-| `serve` | OpenAI-compatible API on `${API_PORT:-18080}` as `qwen4-35b-a3b-q4`. |
+| `download-dflash2` | One-shot fetch of the 240 MB DFlash2 drafter from `gufo-org/Qwen4-35B-A3B-DFlash2-GGUF` into `MODELS_DIR/DFlash2/`, then exits. |
+| `serve` | OpenAI-compatible API on `${API_PORT:-18080}` as `qwen4-35b-a3b-q4`, speculating with the **DFlash2 drafter** - upstream's recommended mode since Gufo v0.41.0. |
+| `serve-mtp` | The same API drafting with the MTP head built into the quant's weights; it still leads when summarizing very long documents. |
 
 The model (`qwen4exp`): 35B total / 3B active, plus a 20.5B per-layer
 n-gram embedding (engram) and a 2B MTP module; native 1,048,576-token
 context; text, images, video. Source
 [`unsloth/Qwen4-35B-A3B-GGUF`](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF),
-revision `3ef64303abd0e81681d257437fc35d1ab0d49519` (HEAD as checked
-2026-12-04).
+revision `400b9113d44de8dfb8541a690aebbeaf8f597d3b` - Qwen's December 7
+MTP update, the revision gufo 0.41.0's `models.lock.json` pins. It changed
+shard 1 of each quant (the built-in MTP head, now 8-21% faster at 1-8 users
+and 21-41% at depth); shard 2 and the engram files are byte-identical to
+the previous pin `3ef64303`, so a re-download only refetches the ~24.7 GB
+shard 1.
 
-> **Engine support.** `example.env` pins `GUFO_RUNTIME_VERSION=0.40.0`
-> (2026-12-04), the first release that contains `qwen4exp`; the older
-> 0.39.0 refuses the checkpoint with an unknown-architecture error.
+> **Engine support.** `example.env` pins `GUFO_RUNTIME_VERSION=0.41.0`
+> (2026-12-08), the first release that runs the DFlash2 drafter on Qwen4
+> (`serve` needs it). v0.40.0 (2026-12-04) is the first release that
+> contains `qwen4exp` - the older 0.39.0 refuses the checkpoint with an
+> unknown-architecture error - and still runs `serve-mtp`. 0.41.0 also
+> fixes the qwen4exp rotary embeddings from position 131,072 and an
+> overwrite that broke MTP decoding near 125,000-token prompts, both
+> relevant at this model's 1M context.
 
 ## Serve parameters
 
@@ -31,7 +42,8 @@ Gufo's server documentation:
 | `--reasoning-budget` | `262144` | Server default forced reasoning cutoff (Gufo `docs/server.md`); per-request `reasoning_budget_tokens` overrides. |
 | `--think on` + `--reasoning-effort high` | | Hybrid thinking model, default effort `high`. Requests may send `reasoning_effort` `xhigh`/`high`/`low`/`off`; keep it constant across a conversation (it is part of the prompt). |
 | `--temperature 1.0 --top-p 0.95 --top-k 20` | | Model-card thinking-mode sampling; `min_p 0.0`, `presence_penalty 0.0`, `repetition_penalty 1.0` are engine defaults. Non-thinking mode (`temperature 0.7`, `top_p 0.8`, `presence_penalty 1.5`, `enable_thinking: false`) is a per-request setting. `preserve_thinking` is on by default. |
-| `--speculative mtp --draft-tokens 2` | | Unsloth: 1.2-1.35x decode at depths 1-2, depths 3-4 **slower than 2** (acceptance ~0.89/0.68/0.5). Drafting uses the MTP head embedded in the quant's own weights (`blk.40`): Gufo's Qwen4 model page measures it at 82.1 tok/s and 56% of drafts kept, ahead of the repo's separate Q8_0 head at 75.9 tok/s and 51%, so no `--mtp-model` is passed and the separate head is not downloaded. Qwen4 has no DFlash2 drafter yet. |
+| `--speculative dflash2 --dflash-model DFlash2/Qwen4-35B-A3B-DFlash2-Q4_K_M.gguf` | | Gufo's recommended mode since v0.41.0: the 240 MB drafter from [`gufo-org/Qwen4-35B-A3B-DFlash2-GGUF`](https://huggingface.co/gufo-org/Qwen4-35B-A3B-DFlash2-GGUF) (`66d7eb47`, the revision the engine's lock pins; BF16 also exists). Gufo's Qwen4 page, Q4 on Strix Halo (2026-12-07): 135 vs 125 aggregate tokens/s at one user, 242 vs 220 at eight (+8-10% over the built-in MTP head); keeps leading code questions at 30-56K prompts by 2-7%; answers are the ones the model gives alone. DFlash2 always drafts the full block, so there is no `--draft-tokens`. |
+| `serve-mtp`: `--speculative mtp --draft-tokens 2` | | The MTP head embedded in the quant's weights (`blk.40`), so no `--mtp-model` and the separate Q8_0 head is not downloaded. It beats DFlash2 on summaries of 30K-token+ documents by 5-18% and on four users at 32K by ~3%. Unsloth depth guidance: 1.2-1.35x decode at depths 1-2, depths 3-4 **slower than 2** (acceptance ~0.89/0.68/0.5). |
 
 ## Model directory
 
@@ -45,6 +57,8 @@ qwen4-35b-a3b-q4-k-xl/
 ├── engram/
 │   ├── Qwen4-35B-A3B-engram-Q8_0.gguf_file   # 21.8 GB table upgrade
 │   └── set_split.py
+├── DFlash2/
+│   └── Qwen4-35B-A3B-DFlash2-Q4_K_M.gguf     # 0.24 GB drafter
 └── mmproj-BF16.gguf     # 0.9 GB
 ```
 
@@ -85,7 +99,8 @@ mkdir -p "$MODELS_DIR"
 
 # run (not up) gives the downloader a TTY, so the progress bars render
 docker compose --profile download run --rm download   # resumable, swaps the engram after
-docker compose --profile serve up -d
+docker compose --profile download-dflash2 run --rm download-dflash2   # the drafter
+docker compose --profile serve up -d              # or: --profile serve-mtp up -d
 curl --fail http://127.0.0.1:18080/ready
 ```
 

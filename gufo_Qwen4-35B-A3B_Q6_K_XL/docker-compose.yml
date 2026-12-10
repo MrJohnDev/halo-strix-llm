@@ -2,11 +2,13 @@
 # (unsloth/Qwen4-35B-A3B-GGUF, published 2026-12-03; qwen4exp: 35B total /
 # 3B active + 20.5B n-gram embedding + 2B MTP; native 1M context.)
 #
-# Two profiles:
-#   docker compose --profile download up      one-shot fetch, exits
-#   docker compose --profile serve up -d      the API on ${API_PORT:-18080}
+# Four profiles:
+#   docker compose --profile download up            one-shot fetch, exits
+#   docker compose --profile download-dflash2 up    one-shot drafter fetch, exits
+#   docker compose --profile serve up -d            the API on ${API_PORT:-18080}, DFlash2
+#   docker compose --profile serve-mtp up -d        built-in MTP head, depth 2
 #
-# Nothing is built: the downloader reuses the image already built at the
+# Nothing is built: the downloaders reuse the image already built at the
 # repository root. Model paths and file lists are literal strings for
 # clarity; only short values (tag, paths, IDs) use ${...} interpolation.
 # Note: docker compose config re-serializes long values with line wraps -
@@ -14,8 +16,9 @@
 #
 # REQUIRES a gufo-runtime build with Qwen4 support. v0.40.0 (2026-12-04) is
 # the first release containing qwen4exp; the older 0.39.0 refused the
-# checkpoint with an unknown-architecture error, so keep
-# GUFO_RUNTIME_VERSION at 0.40.0 or newer.
+# checkpoint with an unknown-architecture error. serve (DFlash2) needs
+# v0.41.0 (2026-12-08), the first release that runs the DFlash2 drafter on
+# Qwen4, so keep GUFO_RUNTIME_VERSION at 0.41.0 or newer.
 name: gufo-qwen4-35b-a3b-q6-k-xl
 
 x-runtime: &runtime
@@ -117,17 +120,79 @@ services:
       - "20"
       - --max-pending
       - "4"
-      # MTP: every Qwen4 quant embeds its MTP head in blk.40 of the weights,
-      # so --speculative mtp needs no --mtp-model. Gufo's Qwen4 model page
-      # measures the built-in head ahead of the repo's separate Q8_0 file
-      # (82.1 vs 75.9 tok/s, 56% vs 51% of drafts kept; gufo bench -p 2048
-      # -n 128 on Strix Halo, 2026-12-04) - the engine converts the built-in
-      # Q5_K to Q8_0 at load, so neither head costs more per draft. The
-      # separate MTP/mtp-Qwen4-35B-A3B-Q8_0.gguf only serves tools that
-      # cannot read the head from the weights and is not downloaded. Qwen4
-      # has no DFlash2 drafter yet. Depth 2 per Unsloth: 1.2-1.35x decode at
-      # depths 1-2, depths 3-4 measured slower than 2 (acceptance ~0.89 at
-      # 1, ~0.68 at 2).
+      # DFlash2: the Qwen4 drafter from gufo-org/Qwen4-35B-A3B-DFlash2-GGUF
+      # (240 MB, fetched by the download-dflash2 profile), upstream's
+      # recommended mode since v0.41.0. Gufo measured it against the
+      # built-in MTP head on the Q4 and Q8 quants (+8-10% aggregate for Q4,
+      # +14-31% for Q8, Strix Halo 2026-12-07; Q6 itself is unmeasured,
+      # and Q6 decodes like Q4). Answers are the ones the model gives
+      # alone. The exception is summarizing 30K-token+ documents, where the
+      # built-in MTP head runs 5-18% ahead - that is what serve-mtp is for.
+      # DFlash2 always drafts the full block: no --draft-tokens.
+      - --speculative
+      - dflash2
+      - --dflash-model
+      - /models/DFlash2/Qwen4-35B-A3B-DFlash2-Q4_K_M.gguf
+
+  serve-mtp:
+    <<: *runtime
+    profiles: [serve-mtp]
+    # Drafting with the MTP head built into the quant's own weights (blk.40,
+    # refreshed by the December 7 weights update pinned below: 8-21% faster
+    # at 1-8 users and 21-41% at depth over the original head). Serve this
+    # instead of serve, never both at once: same port, same accelerator. It
+    # stays ahead of DFlash2 on summaries of 30K-token+ documents (5-18%)
+    # and on four users at 32K (~3%); DFlash2 wins the rest. Runs on 0.40.0
+    # as well; no --mtp-model, the engine reads the head from the weights.
+    # Depth 2 per Unsloth: 1.2-1.35x decode at depths 1-2, depths 3-4
+    # measured slower than 2 (acceptance ~0.89 at 1, ~0.68 at 2).
+    image: ghcr.io/gufo-org/toolboxes/gufo-runtime:${GUFO_RUNTIME_VERSION:?Set GUFO_RUNTIME_VERSION in .env}
+    platform: linux/amd64
+    ports:
+      - "0.0.0.0:${API_PORT:-18080}:18080"
+    volumes:
+      - type: bind
+        source: "${MODELS_DIR:?Set MODELS_DIR}"
+        target: /models
+        read_only: true
+        bind:
+          create_host_path: false
+    command:
+      - gufo
+      - serve
+      - --host
+      - 0.0.0.0
+      - --port
+      - "18080"
+      - --sessions
+      - "3"
+      - --max-request-bytes
+      - "33554432"
+      - llm
+      - --model
+      - /models/UD-Q6_K_XL/Qwen4-35B-A3B-UD-Q6_K_XL-00001-of-00002.gguf
+      - --mmproj
+      - /models/mmproj-BF16.gguf
+      - --served-model-name
+      - qwen4-35b-a3b-q6
+      - --context
+      - "1048576"
+      - --max-tokens
+      - "393216"
+      - --think
+      - "on"
+      - --reasoning-budget
+      - "262144"
+      - --reasoning-effort
+      - "high"
+      - --temperature
+      - "1.0"
+      - --top-p
+      - "0.95"
+      - --top-k
+      - "20"
+      - --max-pending
+      - "4"
       - --speculative
       - mtp
       - --draft-tokens
@@ -180,7 +245,13 @@ services:
           create_host_path: false
     environment:
       HF_REPO: unsloth/Qwen4-35B-A3B-GGUF
-      HF_REVISION: 3ef64303abd0e81681d257437fc35d1ab0d49519
+      HF_REVISION: 400b9113d44de8dfb8541a690aebbeaf8f597d3b
+      # Qwen's December 7 MTP update, the revision gufo 0.41.0's
+      # src/models/qwen4_35b_a3b/models.lock.json pins. Shard 1 of each
+      # quant changed - it carries the built-in MTP head, now 8-21% faster
+      # at 1-8 users and 21-41% at depth - while shard 2 and the engram
+      # files are byte-identical, so re-running a previous download only
+      # refetches the ~30.4 GB shard 1.
       # Shard 2 of UD-Q6_K_XL already carries the Q8_0 engram table, so a
       # Q8_0 swap file would be a byte-identical 21.8 GB download; the
       # only upgrade for this quant is the lossless BF16 table, which the
@@ -191,5 +262,41 @@ services:
       HF_INCLUDE: mmproj-BF16.gguf engram/Qwen4-35B-A3B-engram-BF16.gguf_file engram/set_split.py UD-Q6_K_XL/*
       HF_TOKEN: ${HF_TOKEN:-}
       TARGET_DIR: /data
+      HOME: /tmp
+
+  download-dflash2:
+    <<: *runtime
+    profiles: [download-dflash2]
+    restart: "no"
+    pull_policy: never
+    image: flash-next-downloader:local
+    # The Qwen4 DFlash2 drafter lives in gufo-org's repository, not
+    # unsloth's, so it gets its own one-shot service. The mkdir keeps
+    # TARGET_DIR inside the mounted tree: the fetcher refuses a destination
+    # that does not exist. Repository, revision and file are the exact pair
+    # pinned by gufo 0.41.0's src/models/qwen4_35b_a3b/models.lock.json.
+    entrypoint:
+      - /bin/sh
+    command:
+      - -euc
+      - |
+        mkdir -p "$${TARGET_DIR?}"
+        exec /usr/local/bin/fetch-models.sh
+    volumes:
+      - type: bind
+        source: "${MODELS_DIR:?Set MODELS_DIR}"
+        target: /data
+        bind:
+          create_host_path: false
+    environment:
+      HF_REPO: gufo-org/Qwen4-35B-A3B-DFlash2-GGUF
+      HF_REVISION: 66d7eb473e4a26ce6331e7cf78a2551b439e341a
+      # The drafter quant gufo model install downloads (240 MB, sha256
+      # a03cca1d7211e663fd032689fe8c128c7d7e8cb47f19632747875fa75cee0cac).
+      # The repository also ships a BF16 drafter (801 MB); gufo's lock uses
+      # this Q4_K_M file for the Q4 and the Q8 target alike.
+      HF_INCLUDE: Qwen4-35B-A3B-DFlash2-Q4_K_M.gguf
+      HF_TOKEN: ${HF_TOKEN:-}
+      TARGET_DIR: /data/DFlash2
       HOME: /tmp
       ENGRAM_SWAP: ${ENGRAM_SWAP:-on}
