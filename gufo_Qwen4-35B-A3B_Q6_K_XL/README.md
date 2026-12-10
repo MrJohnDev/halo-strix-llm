@@ -147,14 +147,19 @@ resident memory than the shipped Q8_0.
 The `download` profile applies it automatically after a successful fetch:
 
 ```bash
-python engram/set_split.py engram/Qwen4-35B-A3B-engram-BF16.gguf_file 2 2
 cp engram/Qwen4-35B-A3B-engram-BF16.gguf_file \
-   UD-Q6_K_XL/Qwen4-35B-A3B-UD-Q6_K_XL-00002-of-00002.gguf  # via .tmp + rename
+   UD-Q6_K_XL/Qwen4-35B-A3B-UD-Q6_K_XL-00002-of-00002.gguf.tmp
+python engram/set_split.py \
+   UD-Q6_K_XL/Qwen4-35B-A3B-UD-Q6_K_XL-00002-of-00002.gguf.tmp 2 2
+mv UD-Q6_K_XL/Qwen4-35B-A3B-UD-Q6_K_XL-00002-of-00002.gguf.tmp \
+   UD-Q6_K_XL/Qwen4-35B-A3B-UD-Q6_K_XL-00002-of-00002.gguf
 ```
 
-The shipped shard is kept next to it as `...00002-of-00002.gguf.original`
-and the table file stays in `engram/`, so re-running the profile re-heals
-the swap even after hf notices the mismatched shard and re-downloads the
+Stamping the copy, not the original, keeps the `engram/` table
+byte-identical to HF's, so a later download run's hash check passes and
+the table is not refetched. The shipped shard is kept next to it as
+`...00002-of-00002.gguf.original`, so re-running the profile re-heals the
+swap even after hf notices the mismatched shard and re-downloads the
 original. `ENGRAM_SWAP=off` in `.env` skips all of this (the shipped Q8_0
 is the sensible default if the BF16 table does not fit alongside three
 1M-context sessions); to revert for good, set that first and then move the

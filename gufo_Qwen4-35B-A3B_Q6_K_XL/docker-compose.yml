@@ -224,15 +224,17 @@ services:
     # pull_policy never keeps this profile build- and pull-free.
     pull_policy: never
     image: hf-model-downloader:local
-    # After a successful fetch, stamp the downloaded lossless BF16 engram
-    # table as split 2 of 2 (engram/set_split.py, stdlib only) and copy it
-    # over the quant's shipped Q8_0 shard 2 (write a .tmp, rename into
-    # place). The shipped shard is kept beside it as *.original and the
-    # table file stays in engram/, so re-running this profile re-heals the
-    # swap even after hf notices the mismatched shard and re-downloads the
-    # original. $${...} escapes keep the shell reads out of Compose
-    # interpolation; ENGRAM_SWAP=off (example.env) leaves the Q8_0 table
-    # alone (the BF16 table costs ~19 GB more resident memory).
+    # After a successful fetch, copy the downloaded lossless BF16 engram
+    # table over the quant's shipped Q8_0 shard 2 and stamp the copy as
+    # split 2 of 2 (engram/set_split.py, stdlib only; write a .tmp, rename
+    # into place). Stamping the copy keeps the engram/ table byte-identical
+    # to HF's, so a later run's hash check passes and the 41 GB file is not
+    # refetched; the shipped shard is kept beside it as *.original, so
+    # re-running this profile still re-heals the swap even after hf
+    # re-downloads the mismatched shard. $${...} escapes keep the shell
+    # reads out of Compose interpolation; ENGRAM_SWAP=off (example.env)
+    # leaves the Q8_0 table alone (the BF16 table costs ~19 GB more
+    # resident memory).
     entrypoint:
       - /bin/sh
     command:
@@ -250,8 +252,8 @@ services:
           exit 1
         fi
         [ -f "$$shard.original" ] || mv "$$shard" "$$shard.original"
-        python3 "$${TARGET_DIR?}/engram/set_split.py" "$$table" 2 2
         cp "$$table" "$$shard.tmp"
+        python3 "$${TARGET_DIR?}/engram/set_split.py" "$$shard.tmp" 2 2
         mv "$$shard.tmp" "$$shard"
         echo "engram: UD-Q6_K_XL shard 2 now carries the BF16 table (original kept as *.original)"
     volumes:

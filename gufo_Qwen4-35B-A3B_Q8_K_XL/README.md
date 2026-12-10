@@ -130,14 +130,19 @@ more resident memory.
 The `download` profile applies it automatically after a successful fetch:
 
 ```bash
-python engram/set_split.py engram/Qwen4-35B-A3B-engram-BF16.gguf_file 2 2
 cp engram/Qwen4-35B-A3B-engram-BF16.gguf_file \
-   UD-Q8_K_XL/Qwen4-35B-A3B-UD-Q8_K_XL-00002-of-00002.gguf  # via .tmp + rename
+   UD-Q8_K_XL/Qwen4-35B-A3B-UD-Q8_K_XL-00002-of-00002.gguf.tmp
+python engram/set_split.py \
+   UD-Q8_K_XL/Qwen4-35B-A3B-UD-Q8_K_XL-00002-of-00002.gguf.tmp 2 2
+mv UD-Q8_K_XL/Qwen4-35B-A3B-UD-Q8_K_XL-00002-of-00002.gguf.tmp \
+   UD-Q8_K_XL/Qwen4-35B-A3B-UD-Q8_K_XL-00002-of-00002.gguf
 ```
 
-The shipped shard is kept next to it as `...00002-of-00002.gguf.original`
-and the table file stays in `engram/`, so re-running the profile re-heals
-the swap even after hf notices the mismatched shard and re-downloads the
+Stamping the copy, not the original, keeps the `engram/` table
+byte-identical to HF's, so a later download run's hash check passes and
+the table is not refetched. The shipped shard is kept next to it as
+`...00002-of-00002.gguf.original`, so re-running the profile re-heals the
+swap even after hf notices the mismatched shard and re-downloads the
 original. `ENGRAM_SWAP=off` in `.env` skips all of this; to revert for
 good, set that first and then move the `.original` back over the shard.
 Drop the `engram/` patterns from `HF_INCLUDE` to also skip the 41 GB
