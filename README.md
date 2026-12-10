@@ -2,14 +2,15 @@
 
 Serving models day-to-day lives in the standalone per-model projects of
 this repository - `gufo_Qwen3.8-Flash-Next_Q4_K_XL/`,
-`gufo_Qwen4-35B-A3B_Q4_K_XL/` and `gufo_Qwen4-35B-A3B_Q6_K_XL/` - each
-with its own download, drafter and serve profiles. The repository root
-keeps what those projects do not carry: the **frozen runtime settings**
-of the September 28, 2026 measured run, a source-built Gufo serving the
-measured MTP-4 configuration, and the build of the shared Hugging Face
-fetcher image. The measured runs used direct `docker run`; the inference
-settings here match those runs, and Compose adds service restart/log
-rotation policy, the model alias `qwen3.8-flash-next` and port 18080.
+`gufo_Qwen4-35B-A3B_Q4_K_XL/`, `gufo_Qwen4-35B-A3B_Q6_K_XL/` and
+`gufo_Qwen4-35B-A3B_Q8_K_XL/` - each with its own download, drafter and
+serve profiles. The repository root keeps what those projects do not
+carry: the **frozen runtime settings** of the September 28, 2026
+measured run, a source-built Gufo serving the measured MTP-4
+configuration, and the build of the shared Hugging Face fetcher image.
+The measured runs used direct `docker run`; the inference settings here
+match those runs, and Compose adds service restart/log rotation policy,
+the model alias `qwen3.8-flash-next` and port 18080.
 
 The tuning pass was small: Gufo MTP ceilings 4/7. It selected MTP-4. This is a
 reproducible configuration, not a claim of globally optimal tuning. Calibration
@@ -65,14 +66,14 @@ MTP-4 configuration.
   and `fetch-models.sh`) built by the `download-gufo` profile; the
   projects' download profiles reuse it with `pull_policy: never`.
 - `gufo_Qwen3.8-Flash-Next_Q4_K_XL/`, `gufo_Qwen4-35B-A3B_Q4_K_XL/`,
-  `gufo_Qwen4-35B-A3B_Q6_K_XL/`: the projects that serve the models,
-  one per model and quant. Each has a one-shot `download` and
-  `download-dflash2` profile plus `serve` (DFlash2) and `serve-mtp` (the
-  measured MTP configuration for that model). Flash-Next drafts with
-  incoai's drafter; the Qwen4 projects draft with
-  `gufo-org/Qwen4-35B-A3B-DFlash2-GGUF`, the pair pinned by the engine's
-  own lock, and their `serve-mtp` drafts with the MTP head embedded in the
-  quant's weights. The runtime image tag comes from
+  `gufo_Qwen4-35B-A3B_Q6_K_XL/`, `gufo_Qwen4-35B-A3B_Q8_K_XL/`: the
+  projects that serve the models, one per model and quant. Each has a
+  one-shot `download` and `download-dflash2` profile plus `serve`
+  (DFlash2) and `serve-mtp` (the measured MTP configuration for that
+  model). Flash-Next drafts with incoai's drafter; the Qwen4 projects
+  draft with `gufo-org/Qwen4-35B-A3B-DFlash2-GGUF`, the pair pinned by
+  the engine's own lock, and their `serve-mtp` drafts with the MTP head
+  embedded in the quant's weights. The runtime image tag comes from
   `GUFO_RUNTIME_VERSION` and nothing is built inside them.
 - [`tuned/strix-halo-performance/tuned.conf`](tuned/strix-halo-performance/tuned.conf): the host's TuneD profile.
 
@@ -263,7 +264,11 @@ prefill throughput or thermally steady-state behavior.
   `GUFO_RUNTIME_VERSION` tag (`0.41.0`, released 2026-12-08; 0.40.0 was
   the first build with the DFlash2 drafter and Qwen4 35B-A3B support,
   0.41.0 adds the DFlash2 drafter for Qwen4 itself and the qwen4exp
-  long-context fixes). `gufo_Qwen4-35B-A3B_Q6_K_XL` is the exception: its
+  long-context fixes). `gufo_Qwen4-35B-A3B_Q8_K_XL` is covered by plain
+  `0.41.0`: its quant is the one `models.lock.json` ships as
+  `qwen4-35b-a3b-q8`, and 0.41.0 is the first release that loads the BF16
+  MTP block (0.40.0 rejects it - gufo #1693).
+  `gufo_Qwen4-35B-A3B_Q6_K_XL` is the exception: its
   quant's routed experts need gufo #1822 (`3224d00`, 2026-12-09), which no
   release carries yet, so it pins an `edge` build by digest instead - see
   [that project's README](gufo_Qwen4-35B-A3B_Q6_K_XL/README.md#why-this-project-runs-an-edge-build).
