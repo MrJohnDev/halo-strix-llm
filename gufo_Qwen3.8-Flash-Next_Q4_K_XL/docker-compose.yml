@@ -5,6 +5,13 @@
 #   docker compose --profile download-dflash2 up   one-shot drafter fetch, exits
 #   docker compose --profile serve up -d           API on ${API_PORT:-18080}, DFlash2
 #   docker compose --profile serve-mtp up -d       the measured MTP-4 configuration
+
+#   docker compose --profile download run --rm download                   # resumable, swaps the engram after
+#   docker compose --profile download-dflash2 run --rm download-dflash2   # the drafter
+#   docker compose --profile serve up -d                                  # or: --profile serve-mtp up -d
+
+
+
 #
 # Nothing is built: the downloaders reuse the image already built at the
 # repository root. Model paths and file lists are literal strings for
