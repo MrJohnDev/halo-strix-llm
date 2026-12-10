@@ -1,17 +1,16 @@
-# Gufo / Halogen service configurations for Strix Halo
+# Gufo service configurations for Strix Halo
 
-These are the **tested runtime settings** from the September 28, 2026 comparison,
+These are the **tested runtime settings** from the September 28, 2026 benchmark,
 packaged as Docker Compose services. The measured runs used direct `docker run`.
 The inference settings here match those runs; Compose adds service restart/log
 rotation policy, uses the model alias `qwen3.8-flash-next`, and publishes port 18080.
 
-The tuning pass was small: Gufo MTP ceilings 4/7 and Halogen prefill arenas 4K/8K.
-It selected MTP-4 and an 8K arena. This is a reproducible configuration, not a
-claim of globally optimal tuning. Calibration preceded the final version update.
+The tuning pass was small: Gufo MTP ceilings 4/7. It selected MTP-4. This is a
+reproducible configuration, not a claim of globally optimal tuning. Calibration
+preceded the final version update.
 
 Upstream projects: [Gufo](https://github.com/gufo-org/gufo) ·
 [Gufo toolboxes](https://github.com/gufo-org/toolboxes) ·
-[Halogen](https://github.com/peonist-ai/halogen-flash-server) ·
 [Strix Halo Toolboxes](https://github.com/kyuz0/amd-strix-halo-toolboxes).
 
 ## Hardware and engine settings
@@ -19,22 +18,20 @@ Upstream projects: [Gufo](https://github.com/gufo-org/gufo) ·
 Framework Desktop, Ryzen AI Max+ 395 / Radeon 8060S, 128 GB shared RAM,
 Ubuntu 26.04, 512 MiB firmware UMA carve-out.
 
-| Setting | Gufo | Halogen |
-| --- | --- | --- |
-| Version tested | `982bffea86fd5568759a420c4808c5b2123161c8`, ROCm 10.2 | `0.21.0` |
-| Target weights | Same four `UD-Q4_K_XL` GGUF shards | Same four `UD-Q4_K_XL` GGUF shards converted |
-| Total context per request | 126,000 tokens | 126,000 tokens |
-| Concurrent sessions | 3 | 3 |
-| Shared context pool | Engine-managed session state | 378,624 positions, shrinking disabled |
-| Speculation | DFlash2 drafter in `gufo`; adaptive MTP, ceiling 4 in `gufo-build` (the measured run) | Default MTP depth 2 and adaptive policy |
-| Prefill tuning | Engine defaults | 8,192-token arena and chunk |
-| Sampling defaults | Temperature 1.0, top-p 0.95, top-k 20 | Same |
-| Thinking | On | On; automatic answer reserve disabled |
-| Live prompt cache | On | On |
-| Persistent prompt cache | Off in this comparison | Off in this comparison |
+| Setting | Gufo |
+| --- | --- |
+| Version tested | `982bffea86fd5568759a420c4808c5b2123161c8`, ROCm 10.2 |
+| Target weights | Four `UD-Q4_K_XL` GGUF shards |
+| Total context per request | 126,000 tokens |
+| Concurrent sessions | 3 |
+| Shared context pool | Engine-managed session state |
+| Speculation | DFlash2 drafter in `gufo`; adaptive MTP, ceiling 4 in `gufo-build` (the measured run) |
+| Prefill tuning | Engine defaults |
+| Sampling defaults | Temperature 1.0, top-p 0.95, top-k 20 |
+| Thinking | On |
+| Live prompt cache | On |
+| Persistent prompt cache | Off in this comparison |
 
-The engines require different compatible MTP heads. Halogen repacks the same
-target GGUF in RAM; this configuration does not use Halogen's native checkpoint.
 126K is **input + reasoning + answer**, not 126K input plus an output allowance.
 Three configured sessions describes capacity; the final easy test was a single
 request, not three simultaneously full contexts.
@@ -54,15 +51,15 @@ the measured MTP-4 configuration.
 ## Files
 
 - `docker-compose.yml`: services selectable by profile (`gufo`,
-  `gufo-build`, `halogen`, plus the one-shot `download-gufo`,
-  `download-dflash2` and `download-halogen` profiles).
+  `gufo-build`, plus the one-shot `download-gufo` and
+  `download-dflash2` profiles).
 - `example.env`: local paths and numeric device-group IDs.
 - `build-gufo/`: source- and recipe-pinned Gufo build (Dockerfile,
   `openh264.spec` and `build-gufo.sh`, an alternative to
   `docker compose --profile gufo-build build gufo-build`).
 - `download-models/`: one-shot Hugging Face fetcher image (Dockerfile and
-  `fetch-models.sh`) behind the separate `download-gufo` and
-  `download-halogen` profiles.
+  `fetch-models.sh`) behind the `download-gufo` profile; the standalone
+  projects reuse the built image.
 - `gufo_Qwen3.8-Flash-Next_Q4_K_XL/`, `gufo_Qwen4-35B-A3B_Q4_K_XL/`,
   `gufo_Qwen4-35B-A3B_Q6_K_XL/`: standalone Gufo-runtime-only projects,
   one per model and quant. Each has a one-shot `download` and
@@ -99,19 +96,6 @@ comes from [`incoai/Qwen3.8-Flash-Next-DFlash2-GGUF`](https://huggingface.co/inc
 revision `4f5a39be8f0a9e9a573ac9824251830a8f4096d9`; the `gufo` profile
 drafts with it, the `gufo-build` profile drafts with the MTP head.
 
-Set `HALOGEN_MODELS_DIR` to the directory the halogen service mounts at
-`/models`. It must contain the checkpoint whose name `HALOGEN_CHECKPOINT`
-in `docker-compose.yml` points to, the MTP head `qwen38-flash-next-mtp.hgn`,
-the vision tower `qwen38-flash-next-vision.hgn` (which `HALOGEN_VISION_TOWER=1`
-finds beside the checkpoint and uses to accept image input), and the complete
-`tokenizer/` directory. The head, vision tower and tokenizer come from
-[`peonist-ai/halogen-qwen3.8-flash-next`](https://huggingface.co/peonist-ai/halogen-qwen3.8-flash-next/tree/3cd2e5fd0d894bcbaa1986a1d7068e7b9064ef29),
-revision `3cd2e5fd0d894bcbaa1986a1d7068e7b9064ef29` (HEAD as checked
-2026-12-10; the MTP head, vision tower and tokenizer are byte-identical to
-the previous pin `6bee31c0` - the newer commits add native checkpoints and
-draft heads the GGUF path used here does not read); keep
-`HALOGEN_CHECKPOINT` in sync with the checkpoint file you place there.
-
 With the Hugging Face CLI installed, the corresponding downloads are:
 
 ```bash
@@ -124,11 +108,6 @@ hf download incoai/Qwen3.8-Flash-Next-DFlash2-GGUF \
   --revision 4f5a39be8f0a9e9a573ac9824251830a8f4096d9 \
   --include 'Qwen3.8-Flash-Next-DFlash2-Q4_K_M.gguf' \
   --local-dir /srv/models/Qwen3.8-Flash-Next-GGUF/DFlash2
-
-hf download peonist-ai/halogen-qwen3.8-flash-next \
-  --revision 3cd2e5fd0d894bcbaa1986a1d7068e7b9064ef29 \
-  --include 'qwen38-flash-next-mtp.hgn' 'qwen38-flash-next-vision.hgn' 'tokenizer/*' \
-  --local-dir /srv/models/halogen-models
 ```
 
 The same downloads run inside a container, into the directories `.env`
@@ -141,9 +120,6 @@ docker compose --profile download-gufo up --build
 
 # DFlash2 drafter (~0.3 GB) for the gufo service, into MODELS_DIR/DFlash2:
 docker compose --profile download-dflash2 up
-
-# halogen MTP head, vision tower and tokenizer, into HALOGEN_MODELS_DIR:
-docker compose --profile download-halogen up --build
 ```
 
 Each service fetches the revision pinned above once and exits. Set
@@ -153,17 +129,14 @@ re-running resumes partial downloads.
 
 ## Images
 
-Both engines read images, and each needs one extra file next to the text
-weights. A model tree downloaded before these entries were added does not
-have it, and Gufo then answers every image with `model does not support image
-input`.
+Gufo reads images and needs one extra file next to the text weights:
+`mmproj-BF16.gguf`, 908 MB, at the model tree's repository root, passed
+with `--mmproj /models/mmproj-BF16.gguf` (Gufo otherwise looks for that
+name beside the first shard and one directory above it). A model tree
+downloaded before these entries were added does not have it, and Gufo then
+answers every image with `model does not support image input`.
 
-| Engine | Vision file | How the service enables it |
-| --- | --- | --- |
-| Gufo | `mmproj-BF16.gguf`, 908 MB, repository root | `--mmproj /models/mmproj-BF16.gguf`; Gufo otherwise looks for that name beside the first shard and one directory above it |
-| Halogen | `qwen38-flash-next-vision.hgn`, 898 MB | `HALOGEN_VISION_TOWER=1`, which finds the tower beside `HALOGEN_CHECKPOINT` |
-
-The two download profiles fetch them. To check what a running server actually
+The download profiles fetch it. To check what a running server actually
 loaded, ask it - the list reports the modalities of the model in memory:
 
 ```bash
@@ -177,16 +150,16 @@ from the 8 MiB default to 32 MiB: clients send images as base64 data URLs, and
 the engine's own allowance of 20 MiB of encoded image data per request already
 inflates past 8 MiB, which returns `413`.
 
-What the engines accept, from the [Gufo server guide](https://github.com/gufo-org/gufo/blob/ca42c1761cc900cd823961e58d9c02ee9bf86133/docs/server.md#images):
+What the engine accepts, from the [Gufo server guide](https://github.com/gufo-org/gufo/blob/ca42c1761cc900cd823961e58d9c02ee9bf86133/docs/server.md#images):
 PNG, JPEG or WebP, up to 32 megapixels each and 20 MiB plus 15 seconds of
-downloading per request. `image_url` links must be public HTTPS - private and
-loopback addresses are refused, so send data URLs. Arithmetic-coded and
+downloading per request. `image_url` links must be public HTTPS - private
+and loopback addresses are refused, so send data URLs. Arithmetic-coded and
 lossless JPEG are rejected. Image tokens count toward the 262,144-token
 context; `detail: "low"` scales an image to 512 × 512 pixels and uses at most
 256 tokens. The Gufo sidecar adds about 0.9 GiB of resident weights on top of
 the text model.
 
-The September 28 comparison was a text-only request; image paths are not part
+The September 28 measured request was text-only; image paths are not part
 of those measured numbers.
 
 ## Configure and run
@@ -206,8 +179,7 @@ stat -c %g /dev/dri/renderD128
 docker compose --profile gufo pull           # official Gufo runtime image
 docker compose --profile download-dflash2 up # one-time drafter fetch (see Model directories)
 docker compose --profile gufo-build build gufo-build   # or: bash build-gufo/build-gufo.sh
-docker compose --profile halogen pull
-docker compose --profile gufo --profile gufo-build --profile halogen config --quiet
+docker compose --profile gufo --profile gufo-build config --quiet
 
 # Start Gufo (official image):
 docker compose --profile gufo up -d
@@ -215,17 +187,12 @@ curl --fail http://127.0.0.1:18080/ready
 
 # The source-built variant uses its own profile once built:
 docker compose --profile gufo-build up -d
-
-# Switch to Halogen, releasing Gufo's model memory first:
-docker compose --profile gufo --profile gufo-build --profile halogen down
-docker compose --profile halogen up -d
-curl --fail http://127.0.0.1:18080/health
 ```
 
-Select one engine at a time on this 128 GB host; `gufo`, `gufo-build`, and
-`halogen` all bind the same API port. Readiness succeeds once loading
-finishes; `docker compose logs -f` shows startup. Both profiles use the same
-loopback API port. Stop any existing model server before using these services.
+`gufo` and `gufo-build` bind the same API port; run one at a time.
+Readiness succeeds once loading finishes; `docker compose logs -f` shows
+startup. Both profiles use the same loopback API port. Stop any existing
+model server before using these services.
 Both GPU devices belong to group 990 on the tested host, so `group_add` lists
 that GID once. If the two `stat` commands return different GIDs on your host,
 add the second numeric GID as another `group_add` entry in `docker-compose.yml`.
@@ -260,10 +227,8 @@ re-login) if model loading fails with allocation errors.
 
 The service defaults are not the complete benchmark configuration. The final easy
 request explicitly set **low** reasoning effort and a 125,847-token maximum,
-the remaining space after its 153-token prompt. Both engines ended naturally.
-Gufo's service default was 126,000; Halogen's default was 32,768 with a 126,000
-cap. The explicit request overrides both defaults. `HALOGEN_MAX_TOK=8192` sizes
-prefill scratch; it is not a generation limit.
+the remaining space after its 153-token prompt, and ended naturally. Gufo's
+service default was 126,000; the explicit request overrides it.
 
 ```bash
 curl http://127.0.0.1:18080/v1/chat/completions \
@@ -285,7 +250,7 @@ curl http://127.0.0.1:18080/v1/chat/completions \
 
 ## Actual TuneD host profile
 
-Both engines ran on the same host profile:
+The measured runs used one host profile:
 
 ```ini
 [main]
@@ -328,5 +293,3 @@ prefill throughput or thermally steady-state behavior.
   `libopenh264.so.8` soname from the pinned upstream v2.7.0 source archive and
   packages it with `build-gufo/openh264.spec`; the Fedora cisco-openh264
   repository is disabled in every package transaction.
-- Halogen public image:
-  `ghcr.io/peonist-ai/halogen-flash-server@0.21.0`.

@@ -1,11 +1,9 @@
 # Runtime settings used for the September 28, 2026 single-task comparison.
 # Select one profile: docker compose --profile gufo up -d        (official Gufo image, DFlash2)
 #                 or docker compose --profile gufo-build up -d   (source-built Gufo, measured MTP)
-#                 or docker compose --profile halogen up -d
 # Model downloads are one-shot, one profile per tree:
 #   docker compose --profile download-gufo up --build
 #   docker compose --profile download-dflash2 up
-#   docker compose --profile download-halogen up --build
 name: flash-next-comparison
 
 x-runtime: &runtime
@@ -190,45 +188,6 @@ services:
           create_host_path: false
     command: *gufo-serve-mtp
 
-  halogen:
-    <<: *runtime
-    profiles: [halogen]
-    image: ghcr.io/peonist-ai/halogen-flash-server:0.21.0
-    ports:
-      - "0.0.0.0:${API_PORT:-18080}:8731"
-    volumes:
-      - type: bind
-        source: "${HALOGEN_MODELS_DIR:?Set HALOGEN_MODELS_DIR}"
-        target: /models
-        read_only: true
-        bind:
-          create_host_path: false
-    environment:
-      HALOGEN_CHECKPOINT: /models/qwen3.8-flash-next-ud-q4@k-xl.hgn
-      HALOGEN_MTP_HEAD: /models/qwen38-flash-next-mtp.hgn
-      HALOGEN_TOKENIZER: /models/tokenizer
-      # Look for the vision tower qwen38-flash-next-vision.hgn beside the
-      # checkpoint; without it the server refuses images with a 400.
-      HALOGEN_VISION_TOWER: "1"
-      HALOGEN_MODEL_ID: halogen-qwen3.8-flash-next
-      HALOGEN_CTX: "262144"
-      HALOGEN_KV_SLOTS: "2"
-      HALOGEN_KV_POOL_POSITIONS: "262144"
-      HALOGEN_KV_POOL_FIT: "0"
-      HALOGEN_MAX_TOK: "8192"
-      HALOGEN_PREFILL_CHUNK: "8192"
-      HALOGEN_WEIGHTS_LOCK: "1"
-      HALOGEN_FLASH_PIN_TRUNK: "1"
-      HALOGEN_TEMPERATURE: "1.0"
-      HALOGEN_TOP_P: "0.95"
-      HALOGEN_TOP_K: "20"
-      HALOGEN_ENABLE_THINKING: "1"
-      HALOGEN_THINKING_ANSWER_ROOM: "0"
-      HALOGEN_MAX_TOKENS_DEFAULT: "32768"
-      HALOGEN_MAX_TOKENS_CAP: "262144"
-      HALOGEN_ENGINE_WAIT_S: "900"
-      HOME: /tmp
-
   download-gufo:
     <<: *downloader
     profiles: [download-gufo]
@@ -277,29 +236,4 @@ services:
       HF_INCLUDE: Qwen3.8-Flash-Next-DFlash2-Q4_K_M.gguf
       HF_TOKEN: ${HF_TOKEN:-}
       TARGET_DIR: /data/DFlash2
-      HOME: /tmp
-
-  download-halogen:
-    <<: *downloader
-    profiles: [download-halogen]
-    # Fills the halogen mount with the MTP head, the vision tower and the
-    # tokenizer. The locally repacked HALOGEN_CHECKPOINT file is not
-    # downloadable from a public repository; place it in the same directory
-    # yourself.
-    volumes:
-      - type: bind
-        source: "${HALOGEN_MODELS_DIR:?Set HALOGEN_MODELS_DIR}"
-        target: /data
-        bind:
-          create_host_path: false
-    environment:
-      HF_REPO: peonist-ai/halogen-qwen3.8-flash-next
-      HF_REVISION: 3cd2e5fd0d894bcbaa1986a1d7068e7b9064ef29
-      # HEAD as checked 2026-12-10. The fetched head, vision tower and
-      # tokenizer are byte-identical to the previous pin 6bee31c0; the
-      # newer commits only add native checkpoints and draft heads, which
-      # the GGUF path here does not use.
-      HF_INCLUDE: qwen38-flash-next-mtp.hgn qwen38-flash-next-vision.hgn tokenizer/*
-      HF_TOKEN: ${HF_TOKEN:-}
-      TARGET_DIR: /data
       HOME: /tmp
