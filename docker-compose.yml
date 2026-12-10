@@ -1,9 +1,13 @@
-# Runtime settings used for the September 28, 2026 single-task comparison.
-# Select one profile: docker compose --profile gufo up -d        (official Gufo image, DFlash2)
-#                 or docker compose --profile gufo-build up -d   (source-built Gufo, measured MTP)
-# Model downloads are one-shot, one profile per tree:
-#   docker compose --profile download-gufo up --build
-#   docker compose --profile download-dflash2 up
+# The frozen runtime reference of the September 28, 2026 measured run,
+# plus the build of the Hugging Face fetcher image every project reuses.
+# Serving models day-to-day lives in the per-model projects
+# (gufo_Qwen3.8-Flash-Next_Q4_K_XL/ and the two gufo_Qwen4-35B-A3B_*/),
+# whose serve/download/download-dflash2 profiles replaced this file's
+# former gufo and download-dflash2 services and the download side of
+# download-gufo.
+#
+#   docker compose --profile gufo-build up -d                    source-built Gufo, measured MTP-4
+#   docker compose --profile download-gufo build download-gufo   builds hf-model-downloader:local
 name: flash-next-comparison
 
 x-runtime: &runtime
@@ -30,141 +34,15 @@ x-runtime: &runtime
   restart: unless-stopped
   stop_grace_period: 120s
 
-# The two Gufo profiles now intentionally run different speculation modes.
-# gufo builds on the released 0.41.0 engine and the DFlash2 drafter upstream
-# recommends for Flash-Next; gufo-build stays frozen at the ca42c17 revision
-# of the September comparison, which predates DFlash2 and drafts with the
-# MTP head at the tuned ceiling of 4. Every other flag is identical.
-x-gufo-serve-dflash2: &gufo-serve-dflash2
-  - gufo
-  - serve
-  - --host
-  - 0.0.0.0
-  - --port
-  - "18080"
-  - --sessions
-  - "3"
-  # Image parts arrive base64-encoded, so a single photo goes past the 8 MiB
-  # request-body default and gets 413. The engine allows 20 MiB of encoded
-  # image data per request; 32 MiB covers it after base64 inflation.
-  - --max-request-bytes
-  - "33554432"
-  - llm
-  - --model
-  - /models/UD-Q4_K_XL/Qwen3.8-Flash-Next-UD-Q4_K_XL-00001-of-00004.gguf
-  # The Qwen vision sidecar. Gufo also looks for mmproj-BF16.gguf beside the
-  # first shard and one level up, so an explicit path keeps this independent
-  # of where the download profile places the file. Without it, a request with
-  # an image part fails with "image input requires a matching --mmproj BF16
-  # sidecar" and /v1/models reports text-only input modalities.
-  - --mmproj
-  - /models/mmproj-BF16.gguf
-  - --served-model-name
-  - qwen3.8-flash-next
-  - --context
-  - "262144"
-  - --max-tokens
-  - "262144"
-  - --think
-  - "on"
-  - --temperature
-  - "1.0"
-  - --top-p
-  - "0.95"
-  - --top-k
-  - "20"
-  - --max-pending
-  - "4"
-  # incoai's DFlash2 draft model (~0.3 GB, fetched by the download-dflash2
-  # profile): seven-token draft blocks, prefix-only verification. Over MTP
-  # on Strix Halo (gufo #1550): +5% greedy, +11% sampled, +10-22% at 4-8
-  # users; greedy output stays byte-identical to AR. No --draft-tokens:
-  # DFlash2 always drafts the full block. Needs runtime >= 0.40.0.
-  - --speculative
-  - dflash2
-  - --dflash-model
-  - /models/DFlash2/Qwen3.8-Flash-Next-DFlash2-Q4_K_M.gguf
-
-x-gufo-serve-mtp: &gufo-serve-mtp
-  - gufo
-  - serve
-  - --host
-  - 0.0.0.0
-  - --port
-  - "18080"
-  - --sessions
-  - "3"
-  - --max-request-bytes
-  - "33554432"
-  - llm
-  - --model
-  - /models/UD-Q4_K_XL/Qwen3.8-Flash-Next-UD-Q4_K_XL-00001-of-00004.gguf
-  - --mmproj
-  - /models/mmproj-BF16.gguf
-  - --served-model-name
-  - qwen3.8-flash-next
-  - --context
-  - "262144"
-  - --max-tokens
-  - "262144"
-  - --think
-  - "on"
-  - --temperature
-  - "1.0"
-  - --top-p
-  - "0.95"
-  - --top-k
-  - "20"
-  - --max-pending
-  - "4"
-  - --speculative
-  - mtp
-  - --mtp-model
-  - /models/MTP/mtp-Qwen3.8-Flash-Next-shared-Q8_0.gguf
-  - --draft-tokens
-  - "4"
-
-# One-shot Hugging Face fetcher shared by the download services: fetches the
-# pinned revisions below into the bind-mounted target directory and exits.
-x-downloader: &downloader
-  user: "${HOST_UID:?Set HOST_UID}:${HOST_GID:?Set HOST_GID}"
-  pull_policy: never
-  build:
-    context: ./download-models
-  image: hf-model-downloader:local
-
 services:
-  gufo:
-    <<: *runtime
-    profiles: [gufo]
-    # Official Gufo runtime image from gufo-org/toolboxes. The 0.40.0 tag
-    # (2026-12-04) added the DFlash2 drafter for Flash-Next and Qwen4 35B-A3B
-    # support; 0.41.0 (2026-12-08) runs DFlash2 on Qwen4 as well and fixes
-    # the qwen4exp rotary embeddings from position 131,072 and an overwrite
-    # that broke MTP decoding near 125k-token prompts. The frozen comparison
-    # revision ca42c1761cc900cd823961e58d9c02ee9bf86133 was the 0.39.0 engine
-    # and stays that way in the gufo-build profile.
-    # The image is amd64-only and carries a fixed gufo account, so keep
-    # HOST_UID/HOST_GID at 1000:1000 (rootless Podman: see README).
-    image: ghcr.io/gufo-org/toolboxes/gufo-runtime:0.41.0
-    platform: linux/amd64
-    ports:
-      - "0.0.0.0:${API_PORT:-18080}:18080"
-    volumes:
-      - type: bind
-        source: "${MODELS_DIR:?Set MODELS_DIR}"
-        target: /models
-        read_only: true
-        bind:
-          create_host_path: false
-    command: *gufo-serve-dflash2
-
   gufo-build:
     <<: *runtime
     profiles: [gufo-build]
-    # Local source build, not a publicly pullable image. The pinned ca42c1
-    # revision predates DFlash2, so this profile keeps the measured MTP-4
-    # serve configuration - the frozen reference for the gufo profile.
+    # Local source build of the comparison revision, not a publicly
+    # pullable image: the pinned ca42c1 engine predates DFlash2, so this
+    # profile keeps the measured MTP-4 serve configuration as the frozen
+    # reference. The released runtimes and DFlash2 belong to the per-model
+    # projects.
     # Build with: docker compose --profile gufo-build build gufo-build
     # (or run build-gufo/build-gufo.sh, which produces the same tag).
     image: gufo-local:ca42c1-rocm102
@@ -186,54 +64,62 @@ services:
         read_only: true
         bind:
           create_host_path: false
-    command: *gufo-serve-mtp
+    command:
+      - gufo
+      - serve
+      - --host
+      - 0.0.0.0
+      - --port
+      - "18080"
+      - --sessions
+      - "3"
+      # Image parts arrive base64-encoded, so a single photo goes past the
+      # 8 MiB request-body default and gets 413. The engine allows 20 MiB
+      # of encoded image data per request; 32 MiB covers it after base64
+      # inflation.
+      - --max-request-bytes
+      - "33554432"
+      - llm
+      - --model
+      - /models/UD-Q4_K_XL/Qwen3.8-Flash-Next-UD-Q4_K_XL-00001-of-00004.gguf
+      # The Qwen vision sidecar. Gufo also looks for mmproj-BF16.gguf beside
+      # the first shard and one level up, so an explicit path keeps this
+      # independent of where the download put the file.
+      - --mmproj
+      - /models/mmproj-BF16.gguf
+      - --served-model-name
+      - qwen3.8-flash-next
+      - --context
+      - "262144"
+      - --max-tokens
+      - "262144"
+      - --think
+      - "on"
+      - --temperature
+      - "1.0"
+      - --top-p
+      - "0.95"
+      - --top-k
+      - "20"
+      - --max-pending
+      - "4"
+      # The measured configuration: the separate shared Q8_0 MTP head,
+      # tuned ceiling of 4. The ca42c1 engine predates DFlash2.
+      - --speculative
+      - mtp
+      - --mtp-model
+      - /models/MTP/mtp-Qwen3.8-Flash-Next-shared-Q8_0.gguf
+      - --draft-tokens
+      - "4"
 
   download-gufo:
-    <<: *downloader
+    # Build-only: produces the one-shot Hugging Face fetcher image that
+    # every project's download profile reuses with pull_policy never.
+    #   docker compose --profile download-gufo build download-gufo
+    # The downloads themselves run per model, each project with its own
+    # tree, repository and revision pins.
     profiles: [download-gufo]
-    # Fills the Gufo GGUF tree (the modes the gufo services mount read-only)
-    # at the revision pinned in the README, including the mmproj-BF16.gguf
-    # vision sidecar the --mmproj option above points at and the MTP head
-    # the frozen gufo-build profile drafts with.
-    volumes:
-      - type: bind
-        source: "${MODELS_DIR:?Set MODELS_DIR}"
-        target: /data
-        bind:
-          create_host_path: false
-    environment:
-      HF_REPO: unsloth/Qwen3.8-Flash-Next-GGUF
-      HF_REVISION: f5d175de2cf7f720d45d6064019a81fcf056e986
-      HF_INCLUDE: mmproj-BF16.gguf MTP/mtp-Qwen3.8-Flash-Next-shared-Q8_0.gguf UD-Q4_K_XL/*
-      HF_TOKEN: ${HF_TOKEN:-}
-      TARGET_DIR: /data
-      HOME: /tmp
-
-  download-dflash2:
-    <<: *downloader
-    profiles: [download-dflash2]
-    # The DFlash2 drafter lives in incoai's repository, not unsloth's, so it
-    # gets its own one-shot service. The mkdir keeps TARGET_DIR inside the
-    # mounted tree: the fetcher refuses a destination that does not exist.
-    entrypoint:
-      - /bin/sh
-    command:
-      - -euc
-      - |
-        mkdir -p "$${TARGET_DIR?}"
-        exec /usr/local/bin/fetch-models.sh
-    volumes:
-      - type: bind
-        source: "${MODELS_DIR:?Set MODELS_DIR}"
-        target: /data
-        bind:
-          create_host_path: false
-    environment:
-      HF_REPO: incoai/Qwen3.8-Flash-Next-DFlash2-GGUF
-      HF_REVISION: 4f5a39be8f0a9e9a573ac9824251830a8f4096d9
-      # The drafter quant Gufo's model page installs with gufo model install.
-      # The repository also ships BF16/Q5_K_M/Q6_K/Q8_0 variants.
-      HF_INCLUDE: Qwen3.8-Flash-Next-DFlash2-Q4_K_M.gguf
-      HF_TOKEN: ${HF_TOKEN:-}
-      TARGET_DIR: /data/DFlash2
-      HOME: /tmp
+    image: hf-model-downloader:local
+    pull_policy: never
+    build:
+      context: ./download-models
