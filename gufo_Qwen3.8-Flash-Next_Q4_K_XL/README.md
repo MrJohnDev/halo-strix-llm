@@ -5,7 +5,7 @@ Qwen3.8 Flash-Next UD-Q4_K_XL on the official
 
 | Profile | What it does |
 | --- | --- |
-| `download` | One-shot fetch of the model tree (shards, vision sidecar, MTP head), then exits. Builds nothing: reuses the `flash-next-downloader:local` image already built at the repository root. |
+| `download` | One-shot fetch of the model tree (shards, vision sidecar, MTP head), then exits. Builds nothing: reuses the `hf-model-downloader:local` image already built at the repository root. |
 | `download-dflash2` | One-shot fetch of the DFlash2 drafter (~0.3 GB) from [`incoai/Qwen3.8-Flash-Next-DFlash2-GGUF`](https://huggingface.co/incoai/Qwen3.8-Flash-Next-DFlash2-GGUF), revision `4f5a39be8f0a9e9a573ac9824251830a8f4096d9`, into `DFlash2/`. |
 | `serve` | OpenAI-compatible API on `${API_PORT:-18080}` as `qwen3.8-flash-next`, speculating with the **DFlash2 drafter** - upstream's recommended mode since Gufo v0.40.0. |
 | `serve-mtp` | The same API with the measured MTP-4 configuration from the repository-root comparison. |

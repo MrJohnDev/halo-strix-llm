@@ -176,7 +176,7 @@ services:
     # shards, the vision sidecar and the MTP head; only serve-mtp needs the
     # 2.6 GB MTP head now, and DFlash2 is fetched next door.
     pull_policy: never
-    image: flash-next-downloader:local
+    image: hf-model-downloader:local
     volumes:
       - type: bind
         source: "${MODELS_DIR:?Set MODELS_DIR}"
@@ -196,7 +196,7 @@ services:
     profiles: [download-dflash2]
     restart: "no"
     pull_policy: never
-    image: flash-next-downloader:local
+    image: hf-model-downloader:local
     # The DFlash2 drafter lives in incoai's repository, not unsloth's, so it
     # gets its own one-shot service. The mkdir keeps TARGET_DIR inside the
     # mounted tree: the fetcher refuses a destination that does not exist.

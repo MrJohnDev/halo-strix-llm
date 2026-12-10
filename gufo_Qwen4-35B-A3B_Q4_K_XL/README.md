@@ -5,7 +5,7 @@ Qwen4-35B-A3B UD-Q4_K_XL on the official
 
 | Profile | What it does |
 | --- | --- |
-| `download` | One-shot fetch of the quant + sidecars + engram table, then exits. Builds nothing: reuses the `flash-next-downloader:local` image already built at the repository root. |
+| `download` | One-shot fetch of the quant + sidecars + engram table, then exits. Builds nothing: reuses the `hf-model-downloader:local` image already built at the repository root. |
 | `download-dflash2` | One-shot fetch of the 240 MB DFlash2 drafter from `gufo-org/Qwen4-35B-A3B-DFlash2-GGUF` into `MODELS_DIR/DFlash2/`, then exits. |
 | `serve` | OpenAI-compatible API on `${API_PORT:-18080}` as `qwen4-35b-a3b-q4`, speculating with the **DFlash2 drafter** - upstream's recommended mode since Gufo v0.41.0. |
 | `serve-mtp` | The same API drafting with the MTP head built into the quant's weights; it still leads when summarizing very long documents. |

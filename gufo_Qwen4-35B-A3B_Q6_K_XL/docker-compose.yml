@@ -206,7 +206,7 @@ services:
     # (docker compose --profile download-gufo build download-gufo).
     # pull_policy never keeps this profile build- and pull-free.
     pull_policy: never
-    image: flash-next-downloader:local
+    image: hf-model-downloader:local
     # After a successful fetch, stamp the downloaded lossless BF16 engram
     # table as split 2 of 2 (engram/set_split.py, stdlib only) and copy it
     # over the quant's shipped Q8_0 shard 2 (write a .tmp, rename into
@@ -274,7 +274,7 @@ services:
     profiles: [download-dflash2]
     restart: "no"
     pull_policy: never
-    image: flash-next-downloader:local
+    image: hf-model-downloader:local
     # The Qwen4 DFlash2 drafter lives in gufo-org's repository, not
     # unsloth's, so it gets its own one-shot service. The mkdir keeps
     # TARGET_DIR inside the mounted tree: the fetcher refuses a destination

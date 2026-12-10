@@ -131,7 +131,7 @@ x-downloader: &downloader
   pull_policy: never
   build:
     context: ./download-models
-  image: flash-next-downloader:local
+  image: hf-model-downloader:local
 
 services:
   gufo:
