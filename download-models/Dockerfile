@@ -7,7 +7,7 @@
 FROM python:3.13-slim
 
 # Pinned for reproducibility; hf-xet is Hugging Face's accelerated transport.
-ARG HUGGINGFACE_HUB_VERSION=2.5.0
+ARG HUGGINGFACE_HUB_VERSION=2.6.0
 RUN pip install --no-cache-dir "huggingface_hub[hf-xet]==${HUGGINGFACE_HUB_VERSION}"
 
 COPY fetch-models.sh /usr/local/bin/fetch-models.sh

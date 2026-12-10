@@ -294,7 +294,11 @@ services:
           create_host_path: false
     environment:
       HF_REPO: peonist-ai/halogen-qwen3.8-flash-next
-      HF_REVISION: 6bee31c0d22ce405b86f51aec741f08c0be923c8
+      HF_REVISION: 3cd2e5fd0d894bcbaa1986a1d7068e7b9064ef29
+      # HEAD as checked 2026-12-10. The fetched head, vision tower and
+      # tokenizer are byte-identical to the previous pin 6bee31c0; the
+      # newer commits only add native checkpoints and draft heads, which
+      # the GGUF path here does not use.
       HF_INCLUDE: qwen38-flash-next-mtp.hgn qwen38-flash-next-vision.hgn tokenizer/*
       HF_TOKEN: ${HF_TOKEN:-}
       TARGET_DIR: /data

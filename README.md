@@ -105,9 +105,12 @@ in `docker-compose.yml` points to, the MTP head `qwen38-flash-next-mtp.hgn`,
 the vision tower `qwen38-flash-next-vision.hgn` (which `HALOGEN_VISION_TOWER=1`
 finds beside the checkpoint and uses to accept image input), and the complete
 `tokenizer/` directory. The head, vision tower and tokenizer come from
-[`peonist-ai/halogen-qwen3.8-flash-next`](https://huggingface.co/peonist-ai/halogen-qwen3.8-flash-next/tree/6bee31c0d22ce405b86f51aec741f08c0be923c8),
-revision `6bee31c0d22ce405b86f51aec741f08c0be923c8`; keep `HALOGEN_CHECKPOINT`
-in sync with the checkpoint file you place there.
+[`peonist-ai/halogen-qwen3.8-flash-next`](https://huggingface.co/peonist-ai/halogen-qwen3.8-flash-next/tree/3cd2e5fd0d894bcbaa1986a1d7068e7b9064ef29),
+revision `3cd2e5fd0d894bcbaa1986a1d7068e7b9064ef29` (HEAD as checked
+2026-12-10; the MTP head, vision tower and tokenizer are byte-identical to
+the previous pin `6bee31c0` - the newer commits add native checkpoints and
+draft heads the GGUF path used here does not read); keep
+`HALOGEN_CHECKPOINT` in sync with the checkpoint file you place there.
 
 With the Hugging Face CLI installed, the corresponding downloads are:
 
@@ -123,7 +126,7 @@ hf download incoai/Qwen3.8-Flash-Next-DFlash2-GGUF \
   --local-dir /srv/models/Qwen3.8-Flash-Next-GGUF/DFlash2
 
 hf download peonist-ai/halogen-qwen3.8-flash-next \
-  --revision 6bee31c0d22ce405b86f51aec741f08c0be923c8 \
+  --revision 3cd2e5fd0d894bcbaa1986a1d7068e7b9064ef29 \
   --include 'qwen38-flash-next-mtp.hgn' 'qwen38-flash-next-vision.hgn' 'tokenizer/*' \
   --local-dir /srv/models/halogen-models
 ```

@@ -14,12 +14,15 @@ The model (`qwen4exp`): 35B total / 3B active, plus a 20.5B per-layer
 n-gram embedding (engram) and a 2B MTP module; native 1,048,576-token
 context; text, images, video. Source
 [`unsloth/Qwen4-35B-A3B-GGUF`](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF),
-revision `400b9113d44de8dfb8541a690aebbeaf8f597d3b` - Qwen's December 7
-MTP update, the revision gufo 0.41.0's `models.lock.json` pins. It changed
-shard 1 of each quant (the built-in MTP head, now 8-21% faster at 1-8 users
-and 21-41% at depth); shard 2 and the engram files are byte-identical to
-the previous pin `3ef64303`, so a re-download only refetches the ~24.7 GB
-shard 1.
+revision `3260a77d6f04ad2a5b227b1915b6a1d148140fad` (HEAD as checked
+2026-12-10). Against the previous pin `3ef64303` this carries Qwen's
+December 7 MTP update (`400b9113`, what gufo 0.41.0's `models.lock.json`
+pins): shard 1 of each quant changed - the built-in MTP head, now 8-21%
+faster at 1-8 users and 21-41% at depth - while shard 2 and the engram
+files are byte-identical, so a re-download only refetches the ~24.7 GB
+shard 1. Against `400b9113` HEAD adds only `MTP/` files this project does
+not fetch; unsloth's new `MTP/dflash-*.gguf` drafter copy is not
+byte-identical to gufo-org's, which `download-dflash2` pins.
 
 > **Engine support.** `example.env` pins `GUFO_RUNTIME_VERSION=0.41.0`
 > (2026-12-08), the first release that runs the DFlash2 drafter on Qwen4

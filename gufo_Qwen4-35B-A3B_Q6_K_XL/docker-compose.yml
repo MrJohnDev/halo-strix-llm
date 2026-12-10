@@ -245,13 +245,18 @@ services:
           create_host_path: false
     environment:
       HF_REPO: unsloth/Qwen4-35B-A3B-GGUF
-      HF_REVISION: 400b9113d44de8dfb8541a690aebbeaf8f597d3b
-      # Qwen's December 7 MTP update, the revision gufo 0.41.0's
-      # src/models/qwen4_35b_a3b/models.lock.json pins. Shard 1 of each
-      # quant changed - it carries the built-in MTP head, now 8-21% faster
-      # at 1-8 users and 21-41% at depth - while shard 2 and the engram
-      # files are byte-identical, so re-running a previous download only
-      # refetches the ~30.4 GB shard 1.
+      HF_REVISION: 3260a77d6f04ad2a5b227b1915b6a1d148140fad
+      # HEAD as checked 2026-12-10. Against the previous pin 3ef64303 this
+      # carries Qwen's December 7 MTP update (400b9113, the revision gufo
+      # 0.41.0's src/models/qwen4_35b_a3b/models.lock.json pins): shard 1
+      # of each quant changed - it holds the built-in MTP head, now 8-21%
+      # faster at 1-8 users and 21-41% at depth - while shard 2 and the
+      # engram files are byte-identical across the chain, so re-running an
+      # old download only refetches the ~30.4 GB shard 1. Against 400b9113
+      # HEAD only adds MTP/ files this profile does not fetch: unsloth now
+      # ships its own dflash-*.gguf drafters there, but their Q4_K_M copy
+      # (240,357,440 bytes) is not byte-identical to the gufo-org drafter
+      # the engine's lock installs, and download-dflash2 pins gufo-org's.
       # Shard 2 of UD-Q6_K_XL already carries the Q8_0 engram table, so a
       # Q8_0 swap file would be a byte-identical 21.8 GB download; the
       # only upgrade for this quant is the lossless BF16 table, which the
