@@ -24,19 +24,84 @@ shard 1. Against `400b9113` HEAD adds only `MTP/` files this project does
 not fetch; unsloth's new `MTP/dflash-*.gguf` drafter copy is not
 byte-identical to gufo-org's, which `download-dflash2` pins.
 
-> **Engine support.** `example.env` pins `GUFO_RUNTIME_VERSION=0.41.0`
-> (2026-12-08), the first release that runs the DFlash2 drafter on Qwen4
-> (`serve` needs it). v0.40.0 (2026-12-04) is the first release that
-> contains `qwen4exp` - the older 0.39.0 refuses the checkpoint with an
-> unknown-architecture error - and still runs `serve-mtp`. 0.41.0 also
-> fixes the qwen4exp rotary embeddings from position 131,072 and an
-> overwrite that broke MTP decoding near 125,000-token prompts, both
-> relevant at this model's 1M context.
+> **Engine support.** This is the one Qwen4 quant that **no release
+> covers**: `example.env` pins `GUFO_RUNTIME_VERSION` to an **edge** build
+> by digest (`edge@sha256:5e4020...`, built 2026-12-10, engine revision
+> `e0f46346`) because gufo #1822 (`3224d00`, 2026-12-09) is what lets the
+> routed experts' gate/up pair GEMM take Q6_K. On 0.41.0 the model loads
+> for ~13 s and then dies - see
+> [Why this project runs an edge build](#why-this-project-runs-an-edge-build).
+> The rest of the floor is the usual one: v0.41.0 (2026-12-08) is the first
+> release that runs the DFlash2 drafter on Qwen4 (`serve` needs it), v0.40.0
+> (2026-12-04) the first that contains `qwen4exp` at all - the older 0.39.0
+> refuses the checkpoint with an unknown-architecture error - and still runs
+> `serve-mtp`. 0.41.0 also fixes the qwen4exp rotary embeddings from
+> position 131,072 and an overwrite that broke MTP decoding near
+> 125,000-token prompts, both relevant at this model's 1M context.
 
 Q6 vs Q4 (Unsloth quant sweep): KLD vs BF16 0.0247 vs 0.0375, accuracy
 94.9% vs 95.0% - within noise of each other and of BF16, at equal decode
 speed on other hardware. Q6 buys precision margin, not benchmark wins; this
 project exists so you can measure that here.
+
+## Why this project runs an edge build
+
+`UD-Q6_K_XL` keeps the routed experts' gate and up weights in Q6_K. Until
+gufo #1822 (`3224d00`, 2026-12-09) the ROCm decode kernel that serves that
+pair - `qwen4exp_mmq_moe_vec`, reached from `Executor::GatedExperts` -
+accepted only Q4_K, Q5_K and Q8_0; Q6_K was allowed for the non-gated down
+projection alone. So every load of this quant on 0.41.0 aborted in the
+expert warm-up:
+
+```text
+qwen4exp_mmq_moe_vec: unsupported weight type 14
+Error loading model '/models/UD-Q6_K_XL/Qwen4-35B-A3B-UD-Q6_K_XL-00001-of-00002.gguf':
+  Failed to load Qwen4-35B-A3B model: expert vector pair GEMM failed
+```
+
+14 is `GGML_TYPE_Q6_K` in the enum the engine pins,
+`src/families/qwen/qwen4exp_mmq/qwen4exp_ggml_stubs.h` (that fork's
+numbering predates llama.cpp's BF16-at-2 shuffle, so BF16 is 30 there and
+Q6_K stays 14). Two things about that message mislead:
+
+- The `[loader]` line next to it reports `host_available_mib` and
+  `gpu_device_free_mib`, which reads like an allocation failure. It is
+  not one: on the 128 GB host those stay near 122 GB / 121 GB free and RSS
+  is ~280 MiB at the abort. `--context`, `--sessions` and GTT sizing
+  cannot change the outcome.
+- The shards are fine. `gguf` dumps of the file match the repository's,
+  and the same tree loads as soon as the kernels know Q6_K.
+
+No release contains the fix - v0.41.0 (2026-12-08) is 27 commits behind it -
+so `.env` pins the edge image by digest. Two consequences worth knowing:
+
+- **Pinned digest, moving tag.** `edge` is rebuilt from gufo's default
+  branch, so the `@sha256:5e4020...` suffix freezes the 2026-12-10 build
+  and a later `pull` cannot move the runtime under the service. When
+  raising it, read the label `org.gufo.engine.revision` (`docker inspect
+  --format '{{index .Config.Labels "org.gufo.engine.revision"}}' <image>`):
+  it must be `e0f46346...` or newer, never `06aea4c2...`, which is 0.41.0
+  and still lacks the Q6_K path.
+- **Everything else moves with it.** The pinned build is v0.41.0 plus 40
+  commits of unreleased main, including cache and scheduler work these
+  measured configurations were not tuned on. The *file* pins hold, though:
+  `src/models/qwen4_35b_a3b/models.lock.json` is byte-identical between
+  v0.41.0 and the pinned revision, so `download-dflash2`'s drafter
+  (`66d7eb47`) and `mmproj-BF16.gguf` remain exactly what the engine
+  installs itself.
+
+Back onto a release: set `GUFO_RUNTIME_VERSION` in `.env` to the first
+release whose CHANGELOG lists #1822, then
+
+```bash
+docker compose pull serve && docker compose --profile serve up -d
+```
+
+Until then, a load that fails on a build without the fix leaves the service
+in `exited` after three tries rather than restarting forever: `serve` and
+`serve-mtp` carry `restart: on-failure:3` instead of the anchor's
+`unless-stopped`, because a rejected quant otherwise re-reads the ~30 GB
+shard through mmap every ~13 s indefinitely.
 
 ## Serve parameters
 

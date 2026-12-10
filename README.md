@@ -263,7 +263,10 @@ prefill throughput or thermally steady-state behavior.
   `GUFO_RUNTIME_VERSION` tag (`0.41.0`, released 2026-12-08; 0.40.0 was
   the first build with the DFlash2 drafter and Qwen4 35B-A3B support,
   0.41.0 adds the DFlash2 drafter for Qwen4 itself and the qwen4exp
-  long-context fixes).
+  long-context fixes). `gufo_Qwen4-35B-A3B_Q6_K_XL` is the exception: its
+  quant's routed experts need gufo #1822 (`3224d00`, 2026-12-09), which no
+  release carries yet, so it pins an `edge` build by digest instead - see
+  [that project's README](gufo_Qwen4-35B-A3B_Q6_K_XL/README.md#why-this-project-runs-an-edge-build).
 - Gufo source-built image observed locally (gufo-build profile):
   `sha256:ca42c1761cc900cd823961e58d9c02ee9bf86133`.
   This is a local image ID, not a public download. `docker compose --profile
