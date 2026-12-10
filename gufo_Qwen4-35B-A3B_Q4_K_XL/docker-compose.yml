@@ -3,10 +3,10 @@
 # 3B active + 20.5B n-gram embedding + 2B MTP; native 1M context.)
 #
 # Four profiles:
-#   docker compose --profile download up            one-shot fetch, exits
-#   docker compose --profile download-dflash2 up    one-shot drafter fetch, exits
-#   docker compose --profile serve up -d            the API on ${API_PORT:-18080}, DFlash2
-#   docker compose --profile serve-mtp up -d        built-in MTP head, depth 2
+#   docker compose --profile download run --rm download                 one-shot fetch, exits
+#   docker compose --profile download-dflash2 run --rm download-dflash2 one-shot drafter fetch, exits
+#   docker compose --profile serve up -d                                the API on ${API_PORT:-18080}, DFlash2
+#   docker compose --profile serve-mtp up -d                            built-in MTP head, depth 2
 #
 # Nothing is built: the downloaders reuse the image already built at the
 # repository root. Model paths and file lists are literal strings for
