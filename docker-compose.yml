@@ -1,10 +1,10 @@
 # The frozen runtime reference of the September 28, 2026 measured run,
 # plus the build of the Hugging Face fetcher image every project reuses.
 # Serving models day-to-day lives in the per-model projects
-# (gufo_Qwen3.8-Flash-Next_Q4_K_XL/ and the two gufo_Qwen4-35B-A3B_*/),
-# whose serve/download/download-dflash2 profiles replaced this file's
-# former gufo and download-dflash2 services and the download side of
-# download-gufo.
+# (gufo_Qwen3.8-Flash-Next_Q4_K_XL/, the three gufo_Qwen4-35B-A3B_*/ quants
+# and gufo_DeepSeek-V4.1-Flash_IQ2_XXS/), whose serve and download profiles
+# replaced this file's former gufo and download-dflash2 services and the
+# download side of download-gufo.
 #
 #   docker compose --profile gufo-build up -d                    source-built Gufo, measured MTP-4
 #   docker compose --profile download-gufo build download-gufo   builds hf-model-downloader:local

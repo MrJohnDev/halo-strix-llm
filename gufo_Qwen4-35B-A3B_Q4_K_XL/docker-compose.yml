@@ -18,7 +18,9 @@
 # the first release containing qwen4exp; the older 0.39.0 refused the
 # checkpoint with an unknown-architecture error. serve (DFlash2) needs
 # v0.41.0 (2026-12-08), the first release that runs the DFlash2 drafter on
-# Qwen4, so keep GUFO_RUNTIME_VERSION at 0.41.0 or newer.
+# Qwen4, so keep GUFO_RUNTIME_VERSION at 0.41.0 or newer; example.env pins
+# the newest release, 0.42.0 (2026-12-12), whose #1829/#1928/#1937 speed up
+# Qwen4 prefill and decode and whose #1853 covers serve-mtp's shape.
 name: gufo-qwen4-35b-a3b-q4-k-xl
 
 x-runtime: &runtime

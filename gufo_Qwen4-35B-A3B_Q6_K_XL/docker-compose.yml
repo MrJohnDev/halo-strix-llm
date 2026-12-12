@@ -14,20 +14,20 @@
 # Note: docker compose config re-serializes long values with line wraps -
 # verify such values with --format json, not grep.
 #
-# REQUIRES a gufo-runtime build newer than any release. The qwen4exp routed
-# expert gate/up pair GEMM accepted only Q4_K, Q5_K and Q8_0 until gufo
-# #1822 (3224d00, 2026-12-09), and this quant keeps those tensors in Q6_K,
-# so on 0.41.0 the load aborts after a few seconds with "unsupported weight
-# type 14" (GGML_TYPE_Q6_K in the enum the engine pins) and "expert vector
-# pair GEMM failed". That is a kernel capability gap, not a memory
-# shortage - the loader prints host_available_mib and
+# REQUIRES gufo 0.42.0 (2026-12-12) or newer. The qwen4exp routed expert
+# gate/up pair GEMM accepted only Q4_K, Q5_K and Q8_0 until gufo #1822
+# (3224d00, 2026-12-09), and this quant keeps those tensors in Q6_K, so on
+# every tag through 0.41.0 the load aborts after a few seconds with
+# "unsupported weight type 14" (GGML_TYPE_Q6_K in the enum the engine pins)
+# and "expert vector pair GEMM failed". That is a kernel capability gap,
+# not a memory shortage - the loader prints host_available_mib and
 # gpu_device_free_mib beside it, but lowering --context or --sessions
-# cannot change it. GUFO_RUNTIME_VERSION in example.env pins the edge
-# build containing the fix; the first release listing #1822 in its
-# CHANGELOG is the way back. Beyond that the usual floor applies: v0.40.0
-# (2026-12-04) is the first release with qwen4exp (0.39.0 refused the
-# checkpoint as an unknown architecture) and serve (DFlash2) needs the
-# v0.41.0 (2026-12-08) drafter support.
+# cannot change it. #1822 ships in v0.42.0, which is what example.env
+# pins; until that release existed this file pinned an edge build by
+# digest (README, "Why this project needed 0.42.0"). Beyond it the usual
+# floor applies: v0.40.0 (2026-12-04) is the first release with qwen4exp
+# (0.39.0 refused the checkpoint as an unknown architecture) and serve
+# (DFlash2) needs the v0.41.0 (2026-12-08) drafter support.
 name: gufo-qwen4-35b-a3b-q6-k-xl
 
 x-runtime: &runtime
@@ -266,8 +266,9 @@ services:
       HF_REPO: unsloth/Qwen4-35B-A3B-GGUF
       HF_REVISION: 3260a77d6f04ad2a5b227b1915b6a1d148140fad
       # HEAD as checked 2026-12-10. Against the previous pin 3ef64303 this
-      # carries Qwen's December 7 MTP update (400b9113, the revision gufo
-      # 0.41.0's src/models/qwen4_35b_a3b/models.lock.json pins): shard 1
+      # carries Qwen's December 7 MTP update (400b9113, the revision
+      # src/models/qwen4_35b_a3b/models.lock.json pins in both gufo 0.41.0
+      # and 0.42.0): shard 1
       # of each quant changed - it holds the built-in MTP head, now 8-21%
       # faster at 1-8 users and 21-41% at depth - while shard 2 and the
       # engram files are byte-identical across the chain, so re-running an
@@ -298,7 +299,8 @@ services:
     # unsloth's, so it gets its own one-shot service. The mkdir keeps
     # TARGET_DIR inside the mounted tree: the fetcher refuses a destination
     # that does not exist. Repository, revision and file are the exact pair
-    # pinned by gufo 0.41.0's src/models/qwen4_35b_a3b/models.lock.json.
+    # pinned by src/models/qwen4_35b_a3b/models.lock.json in gufo 0.41.0
+    # and 0.42.0 alike.
     entrypoint:
       - /bin/sh
     command:

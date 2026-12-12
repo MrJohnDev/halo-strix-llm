@@ -16,7 +16,8 @@ context; text, images, video. Source
 [`unsloth/Qwen4-35B-A3B-GGUF`](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF),
 revision `3260a77d6f04ad2a5b227b1915b6a1d148140fad` (HEAD as checked
 2026-12-10). Against the previous pin `3ef64303` this carries Qwen's
-December 7 MTP update (`400b9113`, what gufo 0.41.0's `models.lock.json`
+December 7 MTP update (`400b9113`, what `models.lock.json` pins in gufo
+0.41.0 and 0.42.0 alike
 pins): shard 1 of each quant changed - the built-in MTP head, now 8-21%
 faster at 1-8 users and 21-41% at depth - while shard 2 and the engram
 files are byte-identical, so a re-download only refetches the ~30.4 GB
@@ -24,27 +25,29 @@ shard 1. Against `400b9113` HEAD adds only `MTP/` files this project does
 not fetch; unsloth's new `MTP/dflash-*.gguf` drafter copy is not
 byte-identical to gufo-org's, which `download-dflash2` pins.
 
-> **Engine support.** This is the one Qwen4 quant that **no release
-> covers**: `example.env` pins `GUFO_RUNTIME_VERSION` to an **edge** build
-> by digest (`edge@sha256:5e4020...`, built 2026-12-10, engine revision
-> `e0f46346`) because gufo #1822 (`3224d00`, 2026-12-09) is what lets the
-> routed experts' gate/up pair GEMM take Q6_K. On 0.41.0 the model loads
-> for ~13 s and then dies - see
-> [Why this project runs an edge build](#why-this-project-runs-an-edge-build).
+> **Engine support.** This is the one Qwen4 quant that **no release before
+> 0.42.0 covers**: `example.env` pins `GUFO_RUNTIME_VERSION=0.42.0`
+> (2026-12-12) because gufo #1822 (`3224d00`, 2026-12-09) is what lets the
+> routed experts' gate/up pair GEMM take Q6_K, and that commit reached a
+> release only in v0.42.0. On 0.41.0 and below the model loads for ~13 s and
+> then dies - see
+> [Why this project needed 0.42.0](#why-this-project-needed-0420).
 > The rest of the floor is the usual one: v0.41.0 (2026-12-08) is the first
 > release that runs the DFlash2 drafter on Qwen4 (`serve` needs it), v0.40.0
 > (2026-12-04) the first that contains `qwen4exp` at all - the older 0.39.0
 > refuses the checkpoint with an unknown-architecture error - and still runs
 > `serve-mtp`. 0.41.0 also fixes the qwen4exp rotary embeddings from
 > position 131,072 and an overwrite that broke MTP decoding near
-> 125,000-token prompts, both relevant at this model's 1M context.
+> 125,000-token prompts, both relevant at this model's 1M context, and
+> 0.42.0 adds the Qwen4 prefill/decode speed-up (#1829 with #1928 and
+> #1937) on top.
 
 Q6 vs Q4 (Unsloth quant sweep): KLD vs BF16 0.0247 vs 0.0375, accuracy
 94.9% vs 95.0% - within noise of each other and of BF16, at equal decode
 speed on other hardware. Q6 buys precision margin, not benchmark wins; this
 project exists so you can measure that here.
 
-## Why this project runs an edge build
+## Why this project needed 0.42.0
 
 `UD-Q6_K_XL` keeps the routed experts' gate and up weights in Q6_K. Until
 gufo #1822 (`3224d00`, 2026-12-09) the ROCm decode kernel that serves that
@@ -72,36 +75,38 @@ Q6_K stays 14). Two things about that message mislead:
 - The shards are fine. `gguf` dumps of the file match the repository's,
   and the same tree loads as soon as the kernels know Q6_K.
 
-No release contains the fix - v0.41.0 (2026-12-08) is 27 commits behind it -
-so `.env` pins the edge image by digest. Two consequences worth knowing:
+**v0.42.0 (2026-12-12) contains the fix** - its CHANGELOG lists #1822 - so
+this project now pins that release instead of an edge build, and it is the
+floor here. Two footnotes for anyone comparing builds:
 
-- **Pinned digest, moving tag.** `edge` is rebuilt from gufo's default
-  branch, so the `@sha256:5e4020...` suffix freezes the 2026-12-10 build
-  and a later `pull` cannot move the runtime under the service. When
-  raising it, read the label `org.gufo.engine.revision` (`docker inspect
-  --format '{{index .Config.Labels "org.gufo.engine.revision"}}' <image>`):
-  it must be `e0f46346...` or newer, never `06aea4c2...`, which is 0.41.0
-  and still lacks the Q6_K path.
-- **Everything else moves with it.** The pinned build is v0.41.0 plus 40
-  commits of unreleased main, including cache and scheduler work these
-  measured configurations were not tuned on. The *file* pins hold, though:
+- **`3224d00` is not alone in the release.** `v0.42.0` is 85 commits past
+  the fix, so a bisect that blames 0.42.0 for something should not stop at
+  #1822; and 0.41.0 was 27 commits *behind* it, which is why the same
+  failure text on 0.41.0 is not a regression but the missing kernel.
+  `docker inspect --format '{{index .Config.Labels
+  "org.gufo.engine.revision"}}' <image>` reads `4c07096a...` for the pinned
+  tag, not the fix itself.
+- **The *file* pins never moved.**
   `src/models/qwen4_35b_a3b/models.lock.json` is byte-identical between
-  v0.41.0 and the pinned revision, so `download-dflash2`'s drafter
-  (`66d7eb47`) and `mmproj-BF16.gguf` remain exactly what the engine
-  installs itself.
+  v0.41.0 and v0.42.0, so `download-dflash2`'s drafter (`66d7eb47`) and
+  `mmproj-BF16.gguf` are exactly what the engine installs itself on both.
 
-Back onto a release: set `GUFO_RUNTIME_VERSION` in `.env` to the first
-release whose CHANGELOG lists #1822, then
+The history, since the digest still appears in old `.env` copies: until
+0.42.0 existed this project pinned `edge@sha256:5e4020828223e5e9a8dd381f62af54cd8b08ad5240e7e4c39da65383f649eab9`
+(image built 2026-12-10, engine revision `e0f463467ee85abf34874e9a90faa6978a6cbaa3`
+- v0.41.0 plus 40 unreleased commits), because `edge` is rebuilt from gufo's
+default branch and only the digest froze a build that had the kernel. Moving
+from that pin is just
 
 ```bash
 docker compose pull serve && docker compose --profile serve up -d
 ```
 
-Until then, a load that fails on a build without the fix leaves the service
-in `exited` after three tries rather than restarting forever: `serve` and
-`serve-mtp` carry `restart: on-failure:3` instead of the anchor's
-`unless-stopped`, because a rejected quant otherwise re-reads the ~30 GB
-shard through mmap every ~13 s indefinitely.
+Whatever the tag, a load that fails on a build without the fix leaves the
+service in `exited` after three tries rather than restarting forever:
+`serve` and `serve-mtp` carry `restart: on-failure:3` instead of the
+anchor's `unless-stopped`, because a rejected quant otherwise re-reads the
+~30 GB shard through mmap every ~13 s indefinitely.
 
 ## Serve parameters
 

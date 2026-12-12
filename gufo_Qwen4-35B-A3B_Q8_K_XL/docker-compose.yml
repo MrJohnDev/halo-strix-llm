@@ -24,6 +24,13 @@
 # UD-Q6_K_XL no edge build is involved: the routed experts are Q8_0,
 # which every release's gate/up pair GEMM accepts - #1822 only concerns
 # Q6_K tensors.
+#
+# example.env pins 0.42.0 (2026-12-12), the release whose notes single this
+# quant out: Qwen4-35B-A3B Q8KXL decode throughput about +18% with or
+# without the drafter (#1829 with #1928/#1937), #1911 (DFlash2 drafting over
+# a format-state head and BF16 token embedding) and #1863 (short prefill
+# passes on the BF16 residual). Its models.lock.json is byte-identical to
+# 0.41.0's, so the download pins below are unchanged.
 name: gufo-qwen4-35b-a3b-q8-k-xl
 
 x-runtime: &runtime
@@ -54,8 +61,8 @@ services:
   serve:
     <<: *runtime
     profiles: [serve]
-    # Overrides the anchor's unless-stopped. The pinned 0.41.0 loads this
-    # quant, but a GUFO_RUNTIME_VERSION below it (0.40.0 rejects the BF16
+    # Overrides the anchor's unless-stopped. The pinned release loads this
+    # quant, but a GUFO_RUNTIME_VERSION below 0.41.0 (0.40.0 rejects the BF16
     # MTP block) exits 1 within seconds, and with unlimited restarts that
     # re-reads the ~40 GB shard through mmap every ~13 s forever; three
     # tries is enough to catch a transient fault and then leaves the
@@ -270,7 +277,7 @@ services:
       HF_REVISION: 3260a77d6f04ad2a5b227b1915b6a1d148140fad
       # HEAD as checked 2026-12-10, the pin the Q4 and Q6 projects use.
       # Against the previous pin 3ef64303 this carries Qwen's December 7
-      # MTP update (400b9113, the revision gufo 0.41.0's
+      # MTP update (400b9113, the revision
       # src/models/qwen4_35b_a3b/models.lock.json pins): shard 1 of each
       # quant changed - it holds the built-in MTP head, now 8-21% faster
       # at 1-8 users and 21-41% at depth - while shard 2 and the engram
@@ -305,7 +312,8 @@ services:
     # unsloth's, so it gets its own one-shot service. The mkdir keeps
     # TARGET_DIR inside the mounted tree: the fetcher refuses a destination
     # that does not exist. Repository, revision and file are the exact pair
-    # pinned by gufo 0.41.0's src/models/qwen4_35b_a3b/models.lock.json -
+    # pinned by src/models/qwen4_35b_a3b/models.lock.json in gufo 0.41.0 and
+    # 0.42.0 alike -
     # the qwen4-35b-a3b-q8 entry uses this same Q4_K_M drafter for the Q8
     # target, exactly as the Q4 entry does.
     entrypoint:

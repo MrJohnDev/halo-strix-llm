@@ -17,7 +17,8 @@ context; text, images, video. Source
 revision `3260a77d6f04ad2a5b227b1915b6a1d148140fad` (HEAD as checked
 2026-12-10) - the pin the Q4 and Q6 projects use. Against the previous pin
 `3ef64303` it carries Qwen's December 7 MTP update (`400b9113`, what gufo
-0.41.0's `models.lock.json` pins): shard 1 changed - the built-in MTP
+`models.lock.json` pins in gufo 0.41.0 and 0.42.0 alike): shard 1 changed -
+the built-in MTP
 head, now 8-21% faster at 1-8 users and 21-41% at depth - while shard 2
 and the engram files are byte-identical, so a re-download only refetches
 the ~40.5 GB shard 1. The `UD-Q8_K_XL` shard sha256s at this revision are
@@ -37,22 +38,31 @@ Strix Halo against Q4's ~60 and ~3,300-3,600, and the model page puts it
 at about half Q4's generation speed. This project exists so you can
 measure what that buys in quality here.
 
-> **Engine support.** `example.env` pins `GUFO_RUNTIME_VERSION=0.41.0`
-> (2026-12-08), and that is the floor for **both** serve profiles: 0.41.0
-> is the first release that loads this quant at all - Gufo added it as
-> `qwen4-35b-a3b-q8` (#1679, merged 2026-12-06) and its lock file ships
-> it - because the MTP block (`blk.40`), routed experts included, is BF16
-> here and 0.40.0's loader rejects BF16 expert tensors (#1693, filed
-> against 0.40.0). 0.41.0 is also the first release that runs the DFlash2
-> drafter on Qwen4 (`serve` needs it), and v0.40.0 the first that
-> contains `qwen4exp` at all (0.39.0 refuses the checkpoint with an
+> **Engine support.** `example.env` pins `GUFO_RUNTIME_VERSION=0.42.0`
+> (2026-12-12). The floor for **both** serve profiles is 0.41.0
+> (2026-12-08): it is the first release that loads this quant at all - Gufo
+> added it as `qwen4-35b-a3b-q8` (#1679, merged 2026-12-06) and its lock
+> file ships it - because the MTP block (`blk.40`), routed experts
+> included, is BF16 here and 0.40.0's loader rejects BF16 expert tensors
+> (#1693, filed against 0.40.0). 0.41.0 is also the first release that runs
+> the DFlash2 drafter on Qwen4 (`serve` needs it), and v0.40.0 the first
+> that contains `qwen4exp` at all (0.39.0 refuses the checkpoint with an
 > unknown-architecture error). Unlike
 > [`gufo_Qwen4-35B-A3B_Q6_K_XL`](../gufo_Qwen4-35B-A3B_Q6_K_XL/README.md)
-> this project needs **no edge build**: the routed experts are Q8_0, which
-> every release's gate/up pair GEMM accepts - #1822 only concerns Q6_K
-> tensors. 0.41.0 also fixes the qwen4exp rotary embeddings from position
-> 131,072 and an overwrite that broke MTP decoding near 125,000-token
-> prompts, both relevant at this model's 1M context.
+> this project never needed an edge build: the routed experts are Q8_0,
+> which every release's gate/up pair GEMM accepts - #1822 only concerns
+> Q6_K tensors.
+>
+> 0.42.0 is the release this quant was measured on. Its notes call out
+> Qwen4-35B-A3B **Q8KXL decode throughput, about +18% with or without the
+> DFlash2 drafter** (#1829, with #1928 and #1937 behind it - the numbers
+> above, measured 2026-12-07 on 0.41.0, are the ones Gufo has published
+> per mode), plus two fixes on this build's unusual tensors: #1911 lets
+> DFlash2 draft over a format-state head and a BF16 token embedding, and
+> #1863 keeps short prefill passes on the BF16 residual and paired expert
+> routes. 0.41.0's rotary fix at position 131,072 and its MTP overwrite fix
+> near 125,000-token prompts stay in force, and the model lock file is
+> byte-identical to v0.41.0's, so nothing here is re-pinned.
 
 ## DFlash2 vs the built-in MTP head on this quant
 

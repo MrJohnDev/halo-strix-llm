@@ -1,10 +1,10 @@
 # Gufo service configurations for Strix Halo
 
 Serving models day-to-day lives in the standalone per-model projects of
-this repository - `gufo_Qwen3.8-Flash-Next_Q4_K_XL/`,
-`gufo_Qwen4-35B-A3B_Q4_K_XL/`, `gufo_Qwen4-35B-A3B_Q6_K_XL/` and
-`gufo_Qwen4-35B-A3B_Q8_K_XL/` - each with its own download, drafter and
-serve profiles. The repository root keeps what those projects do not
+this repository - `gufo_Qwen3.8-Flash-Next_Q4_K_XL/`, the three
+`gufo_Qwen4-35B-A3B_*_K_XL/` quants and
+`gufo_DeepSeek-V4.1-Flash_IQ2_XXS/` - each with its own download, drafter
+and serve profiles. The repository root keeps what those projects do not
 carry: the **frozen runtime settings** of the September 28, 2026
 measured run, a source-built Gufo serving the measured MTP-4
 configuration, and the build of the shared Hugging Face fetcher image.
@@ -46,9 +46,12 @@ request, not three simultaneously full contexts.
 These were the latest upstream versions checked at **2026-09-28 02:24 UTC**.
 The pinned references reproduce that point in time. Gufo v0.39.0 was exactly
 the revision the source build pins; the newer v0.40.0 (2026-12-04) adds the
-DFlash2 drafter for Flash-Next and Qwen4 35B-A3B support, and v0.41.0
+DFlash2 drafter for Flash-Next and Qwen4 35B-A3B support, v0.41.0
 (2026-12-08) runs that drafter on Qwen4 too (+8-10% over its built-in MTP
-head) and fixes the qwen4exp rotary embeddings from position 131,072. The
+head), fixes the qwen4exp rotary embeddings from position 131,072 and adds
+DeepSeek V4.1 Flash, and v0.42.0 (2026-12-12) is the Qwen4 speed release
+(about +18% Q8KXL decode, #1829) that also carries the Q6_K expert kernels
+of #1822, which is why every project now runs a released tag again. The
 per-model projects pin `GUFO_RUNTIME_VERSION` and run those releases; the
 root `gufo-build` profile keeps the frozen source revision and the measured
 MTP-4 configuration.
@@ -66,15 +69,18 @@ MTP-4 configuration.
   and `fetch-models.sh`) built by the `download-gufo` profile; the
   projects' download profiles reuse it with `pull_policy: never`.
 - `gufo_Qwen3.8-Flash-Next_Q4_K_XL/`, `gufo_Qwen4-35B-A3B_Q4_K_XL/`,
-  `gufo_Qwen4-35B-A3B_Q6_K_XL/`, `gufo_Qwen4-35B-A3B_Q8_K_XL/`: the
-  projects that serve the models, one per model and quant. Each has a
-  one-shot `download` and `download-dflash2` profile plus `serve`
-  (DFlash2) and `serve-mtp` (the measured MTP configuration for that
-  model). Flash-Next drafts with incoai's drafter; the Qwen4 projects
-  draft with `gufo-org/Qwen4-35B-A3B-DFlash2-GGUF`, the pair pinned by
-  the engine's own lock, and their `serve-mtp` drafts with the MTP head
-  embedded in the quant's weights. The runtime image tag comes from
-  `GUFO_RUNTIME_VERSION` and nothing is built inside them.
+  `gufo_Qwen4-35B-A3B_Q6_K_XL/`, `gufo_Qwen4-35B-A3B_Q8_K_XL/` and
+  `gufo_DeepSeek-V4.1-Flash_IQ2_XXS/`: the projects that serve the
+  models, one per model and quant. Each has a one-shot `download` and a
+  drafter-fetch profile plus `serve` and - for the Qwen projects -
+  `serve-mtp`, the measured MTP configuration for that model. Flash-Next
+  drafts with incoai's drafter; the Qwen4 projects draft with
+  `gufo-org/Qwen4-35B-A3B-DFlash2-GGUF`, the pair pinned by the engine's
+  own lock, and their `serve-mtp` drafts with the MTP head embedded in the
+  quant's weights. DeepSeek V4.1 Flash has no MTP head at all: its
+  `download-dspark` profile fetches the DSpark block drafter that its
+  `serve` uses, the only speculation mode that model has. The runtime image
+  tag comes from `GUFO_RUNTIME_VERSION` and nothing is built inside them.
 - [`tuned/strix-halo-performance/tuned.conf`](tuned/strix-halo-performance/tuned.conf): the host's TuneD profile.
 
 ## Model directories
@@ -172,9 +178,11 @@ docker compose --profile gufo-build up -d
 curl --fail http://127.0.0.1:18080/ready
 ```
 
-To serve Flash-Next or Qwen4 on released runtimes, use the per-model
-projects; `gufo-build` binds the same API port as their serve profiles,
-so run one at a time. Readiness succeeds once loading finishes;
+To serve Flash-Next, Qwen4 or DeepSeek V4.1 Flash on released runtimes,
+use the per-model projects; `gufo-build` binds the same API port as their
+serve profiles, so run one at a time (`gufo_DeepSeek-V4.1-Flash_IQ2_XXS`
+additionally wants `MODELS_DIR` on a fast NVMe drive and a `CACHE_DIR` of
+its own, because its weights stream from disk). Readiness succeeds once loading finishes;
 `docker compose logs -f` shows startup. Stop any existing model server
 before using these services.
 Both GPU devices belong to group 990 on the tested host, so `group_add` lists
@@ -260,18 +268,20 @@ prefill throughput or thermally steady-state behavior.
 
 ## Image identity
 
-- Gufo official runtime image: pulled by the per-model projects at their
-  `GUFO_RUNTIME_VERSION` tag (`0.41.0`, released 2026-12-08; 0.40.0 was
-  the first build with the DFlash2 drafter and Qwen4 35B-A3B support,
-  0.41.0 adds the DFlash2 drafter for Qwen4 itself and the qwen4exp
-  long-context fixes). `gufo_Qwen4-35B-A3B_Q8_K_XL` is covered by plain
-  `0.41.0`: its quant is the one `models.lock.json` ships as
-  `qwen4-35b-a3b-q8`, and 0.41.0 is the first release that loads the BF16
-  MTP block (0.40.0 rejects it - gufo #1693).
-  `gufo_Qwen4-35B-A3B_Q6_K_XL` is the exception: its
-  quant's routed experts need gufo #1822 (`3224d00`, 2026-12-09), which no
-  release carries yet, so it pins an `edge` build by digest instead - see
-  [that project's README](gufo_Qwen4-35B-A3B_Q6_K_XL/README.md#why-this-project-runs-an-edge-build).
+- Gufo official runtime image: every per-model project pins
+  `GUFO_RUNTIME_VERSION=0.42.0` (released 2026-12-12), so all five run the
+  same released tag. The floors differ, and they are what each project's
+  README explains: 0.40.0 was the first build with the DFlash2 drafter and
+  Qwen4 35B-A3B support, 0.41.0 adds the DFlash2 drafter for Qwen4 itself,
+  the qwen4exp long-context fixes and DeepSeek V4.1 Flash (#1640), and
+  `gufo_Qwen4-35B-A3B_Q8_K_XL` needs 0.41.0 for a second reason - its quant
+  is the one `models.lock.json` ships as `qwen4-35b-a3b-q8`, and 0.40.0
+  rejects that BF16 MTP block (gufo #1693).
+  `gufo_Qwen4-35B-A3B_Q6_K_XL` was the last exception: its quant's routed
+  experts need gufo #1822 (`3224d00`, 2026-12-09), which first reached a
+  release in v0.42.0, so the project has moved off the `edge` digest it
+  pinned onto the tag - see
+  [that project's README](gufo_Qwen4-35B-A3B_Q6_K_XL/README.md#why-this-project-needed-0420).
 - Gufo source-built image observed locally (gufo-build profile):
   `sha256:ca42c1761cc900cd823961e58d9c02ee9bf86133`.
   This is a local image ID, not a public download. `docker compose --profile

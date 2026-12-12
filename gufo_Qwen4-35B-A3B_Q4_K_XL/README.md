@@ -16,22 +16,26 @@ context; text, images, video. Source
 [`unsloth/Qwen4-35B-A3B-GGUF`](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF),
 revision `3260a77d6f04ad2a5b227b1915b6a1d148140fad` (HEAD as checked
 2026-12-10). Against the previous pin `3ef64303` this carries Qwen's
-December 7 MTP update (`400b9113`, what gufo 0.41.0's `models.lock.json`
-pins): shard 1 of each quant changed - the built-in MTP head, now 8-21%
+December 7 MTP update (`400b9113`, what `models.lock.json` pins in gufo
+0.41.0 and 0.42.0 alike): shard 1 of each quant changed - the built-in MTP head, now 8-21%
 faster at 1-8 users and 21-41% at depth - while shard 2 and the engram
 files are byte-identical, so a re-download only refetches the ~24.7 GB
 shard 1. Against `400b9113` HEAD adds only `MTP/` files this project does
 not fetch; unsloth's new `MTP/dflash-*.gguf` drafter copy is not
 byte-identical to gufo-org's, which `download-dflash2` pins.
 
-> **Engine support.** `example.env` pins `GUFO_RUNTIME_VERSION=0.41.0`
-> (2026-12-08), the first release that runs the DFlash2 drafter on Qwen4
-> (`serve` needs it). v0.40.0 (2026-12-04) is the first release that
-> contains `qwen4exp` - the older 0.39.0 refuses the checkpoint with an
-> unknown-architecture error - and still runs `serve-mtp`. 0.41.0 also
-> fixes the qwen4exp rotary embeddings from position 131,072 and an
-> overwrite that broke MTP decoding near 125,000-token prompts, both
-> relevant at this model's 1M context.
+> **Engine support.** `example.env` pins `GUFO_RUNTIME_VERSION=0.42.0`
+> (2026-12-12). The floors are lower: v0.41.0 (2026-12-08) is the first
+> release that runs the DFlash2 drafter on Qwen4 (`serve` needs it), and
+> v0.40.0 (2026-12-04) the first that contains `qwen4exp` at all - the
+> older 0.39.0 refuses the checkpoint with an unknown-architecture error -
+> so it still runs `serve-mtp`. 0.41.0 also fixes the qwen4exp rotary
+> embeddings from position 131,072 and an overwrite that broke MTP decoding
+> near 125,000-token prompts, both relevant at this model's 1M context.
+> 0.42.0 is where the engine's Qwen4 speed-up lands (#1829, prefill and
+> decode without moving outputs, with #1928 and #1937 behind it); the model
+> lock file is byte-identical to v0.41.0's, so the weights, drafter and
+> sidecar pins here are unchanged.
 
 ## Serve parameters
 

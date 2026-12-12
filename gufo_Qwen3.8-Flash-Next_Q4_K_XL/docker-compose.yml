@@ -14,7 +14,8 @@
 #
 # serve needs a runtime with DFlash2 support: Gufo v0.40.0 (2026-12-04) is
 # the first release that has it. serve-mtp (the September comparison's
-# configuration) also runs on 0.39.0.
+# configuration) also runs on 0.39.0. Those are the floors; example.env
+# pins the newest release, 0.42.0 (2026-12-12).
 name: gufo-flash-next-q4-k-xl
 
 x-runtime: &runtime

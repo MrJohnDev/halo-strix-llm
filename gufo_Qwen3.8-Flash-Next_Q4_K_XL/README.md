@@ -10,10 +10,16 @@ Qwen3.8 Flash-Next UD-Q4_K_XL on the official
 | `serve` | OpenAI-compatible API on `${API_PORT:-18080}` as `qwen3.8-flash-next`, speculating with the **DFlash2 drafter** - upstream's recommended mode since Gufo v0.40.0. |
 | `serve-mtp` | The same API with the measured MTP-4 configuration from the repository-root comparison. |
 
-The image tag comes from `GUFO_RUNTIME_VERSION` in `.env`; `0.40.0`
-(2026-12-04) is the first release containing the DFlash2 drafter, so
-`serve` needs it. `serve-mtp` also runs on the `0.39.0` the root
-comparison validated Flash-Next on.
+The image tag comes from `GUFO_RUNTIME_VERSION` in `.env`, pinned to
+`0.42.0` (2026-12-12). The floors are lower: `0.40.0` (2026-12-04) is the
+first release containing the DFlash2 drafter, so `serve` needs it, and
+`serve-mtp` also runs on the `0.39.0` the root comparison validated
+Flash-Next on. What `0.42.0` brings this model is per-request GGUF LoRA
+adapters applied through the target, the MTP head and the DFlash2
+verification alike (#1538), the qwen attention work (#1912, #1946, #1949)
+and the fix for concurrent hipBLASLt matmul dispatch aborts (#1899, #1865).
+Gufo publishes no Flash-Next throughput numbers for it, so read the bump as
+stability, not speed.
 
 ## DFlash2 vs MTP
 
