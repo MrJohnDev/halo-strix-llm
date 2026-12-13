@@ -17,6 +17,20 @@ HOME="${HOME:-/tmp}"
 # uneven; default to the regular HTTPS CDN. Override with HF_HUB_DISABLE_XET=0
 # where it is reachable. Explicit timeouts make stalled connections fail with
 # a message instead of hanging silently before any progress is shown.
+#
+# The regular CDN has a hard 50 GB per-file cap (huggingface_hub's
+# MAX_HTTP_DOWNLOAD_SIZE, not configurable), so a file larger than that only
+# downloads over Xet. With this default it aborts at once with "The file is
+# too large to be downloaded using the regular download method. Install
+# hf_xet with pip install hf_xet for xet-powered downloads" - ignore the
+# second sentence: this image installs hf-xet with huggingface_hub, the
+# script is what turns it off, so the fix is HF_HUB_DISABLE_XET=0, not pip.
+# Files already on disk resume normally (the cap applies only to a transfer
+# starting from zero), and Xet writes byte-identical files. With Xet on the
+# chunk cache is HOME/xet - /tmp in these containers - so export HF_XET_CACHE
+# to a disk path if /tmp is small. The 135.2 GB DeepSeek Engram shard and the
+# 202.8 GB MXFP8 table are the files this concerns; every other pin here is
+# under the cap.
 HF_HUB_DISABLE_XET="${HF_HUB_DISABLE_XET:-1}"
 HF_HUB_DOWNLOAD_TIMEOUT="${HF_HUB_DOWNLOAD_TIMEOUT:-30}"
 HF_HUB_ETAG_TIMEOUT="${HF_HUB_ETAG_TIMEOUT:-30}"

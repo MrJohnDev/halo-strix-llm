@@ -112,6 +112,11 @@ hf download unsloth/Qwen3.8-Flash-Next-GGUF \
   --local-dir /srv/models/Qwen3.8-Flash-Next-GGUF
 ```
 
+Every pinned file here is under the regular Hugging Face CDN's 50 GB
+per-file cap, so the fetcher's default transport covers them; a larger file
+(the DeepSeek Engram shard, an MXFP8 engram table) needs Xet and is handled
+by `HF_HUB_DISABLE_XET=0` in the project that fetches it.
+
 The DFlash2 drafter (`incoai/Qwen3.8-Flash-Next-DFlash2-GGUF`, revision
 `4f5a39be8f0a9e9a573ac9824251830a8f4096d9`) and the Qwen4 trees are
 documented and fetched by the projects that use them. Set `HF_TOKEN` in a

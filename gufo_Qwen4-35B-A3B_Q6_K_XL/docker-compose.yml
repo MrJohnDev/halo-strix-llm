@@ -284,6 +284,9 @@ services:
       # patterns to skip the 41 GB download and the swap. The separate MTP
       # head is gone from the list: serve drafts with the head embedded in
       # the quant (see the serve command above).
+      # Both files here stay under the regular CDN's 50 GB per-file cap; a
+      # larger engram table would need HF_HUB_DISABLE_XET=0 (see the fetcher
+      # script).
       HF_INCLUDE: mmproj-BF16.gguf engram/Qwen4-35B-A3B-engram-BF16.gguf_file engram/set_split.py UD-Q6_K_XL/*
       HF_TOKEN: ${HF_TOKEN:-}
       TARGET_DIR: /data

@@ -189,7 +189,17 @@ services:
       # gufo model install deepseek41 writes. Shard 6 is the Q5_K Engram
       # table: part of the build, not an optional upgrade, and Gufo reads
       # its rows from the SSD instead of pinning them.
+      # Shard 6 is 135.2 GB, past the regular CDN's 50 GB per-file cap, so a
+      # plain run of this profile aborts on it with "The file is too large to
+      # be downloaded using the regular download method" (and a suggestion to
+      # pip install hf_xet, which this image already has). Shards 1-5 are all
+      # under the cap, so a tree missing only shard 6 needs just this one
+      # re-run:
+      #   HF_HUB_DISABLE_XET=0 docker compose --profile download run --rm download
+      # The fetcher reads it from the environment, and the setting is also
+      # documented in example.env and the README ("Downloading shard 6").
       HF_INCLUDE: mmproj-BF16.gguf UD-IQ2_XXS/*
+      HF_HUB_DISABLE_XET: ${HF_HUB_DISABLE_XET:-1}
       HF_TOKEN: ${HF_TOKEN:-}
       TARGET_DIR: /data
       HOME: /tmp

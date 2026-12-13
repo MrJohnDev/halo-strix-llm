@@ -210,6 +210,46 @@ back. (A table whose recorded shard position does not match still loads, with
 a warning; gufo's `tools/models/deepseek41flash/engram_split.py` rewrites the
 position the way `set_split.py` does.)
 
+### Downloading shard 6 (the 50 GB CDN cap)
+
+The fetcher's default transport is Hugging Face's regular HTTPS CDN, which
+serves at most 50 GB per file (`MAX_HTTP_DOWNLOAD_SIZE` in `huggingface_hub`,
+hard-coded). Shards 1-5 are under it; shard 6 at 135.2 GB is not, so a first
+run takes the backbone shards and then stops with
+
+```text
+Error downloading file: The file is too large to be downloaded using the
+regular download method.  Install `hf_xet` with `pip install hf_xet` for
+xet-powered downloads
+```
+
+That pip hint is a dead end here: the fetcher image installs `hf-xet` together
+with `huggingface_hub`, and it is `fetch-models.sh` that turns the transport
+off (`HF_HUB_DISABLE_XET=1` default, because `transfer.xethub.hf.co` is not
+reachable from every region). Re-run with the transport enabled:
+
+```bash
+HF_HUB_DISABLE_XET=0 docker compose --profile download run --rm download
+```
+
+Nothing already on disk is re-fetched - `hf download` checks every local file
+against the revision metadata and only the missing shard travels. Do expect
+that one transfer to move the other 165 GB through Xet too: the 135.2 GB file
+is written by reconstructing its content chunks, and deduplication works on
+content, so a tree filled over the HTTPS CDN is not a chunk cache for Xet. The
+file that lands is byte-identical to what the regular CDN serves, so the Engram
+notes above - stamping, swapping, checksums - are unaffected.
+
+If `transfer.xethub.hf.co` is unreachable for you as well, there is no
+supported way around the cap: it is a client-side constant and the HTTPS
+endpoint refuses such files on the server side. The Xet chunk cache goes to
+`$HOME/xet` - `/tmp` inside these containers - so point `HF_XET_CACHE` at a
+disk path when `/tmp` is small.
+
+The same applies to the 202.8 GB MXFP8 table in
+[The Engram table](#the-engram-table): its `hf download` needs
+`HF_HUB_DISABLE_XET=0` as well.
+
 ## Run
 
 ```bash
@@ -220,7 +260,10 @@ mkdir -p "$MODELS_DIR" "$CACHE_DIR"
 # One time, from the repository root, if the fetcher image is missing:
 #   docker compose --profile download-gufo build download-gufo
 
-# run (not up) gives the downloaders a TTY, so the progress bars render
+# run (not up) gives the downloaders a TTY, so the progress bars render.
+# Shard 6 (135.2 GB) is over the regular CDN's 50 GB per-file cap: on a fresh
+# tree - or to fetch just that shard - prefix the next command with
+# HF_HUB_DISABLE_XET=0 ("Downloading shard 6" above).
 docker compose --profile download run --rm download               # ~285 GB, resumable
 docker compose --profile download-dspark run --rm download-dspark     # the drafter
 docker compose --profile serve up -d

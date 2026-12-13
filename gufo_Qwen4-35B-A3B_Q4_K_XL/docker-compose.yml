@@ -267,6 +267,9 @@ services:
       # 0.0334) and the entrypoint script above installs it over the shard.
       # The separate MTP head is gone from the list: serve drafts with the
       # head embedded in the quant (see the serve command above).
+      # Both files here stay under the regular CDN's 50 GB per-file cap; a
+      # larger engram table would need HF_HUB_DISABLE_XET=0 (see the fetcher
+      # script).
       HF_INCLUDE: mmproj-BF16.gguf engram/Qwen4-35B-A3B-engram-Q8_0.gguf_file engram/set_split.py UD-Q4_K_XL/*
       HF_TOKEN: ${HF_TOKEN:-}
       TARGET_DIR: /data
