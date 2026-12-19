@@ -11,15 +11,23 @@ Qwen3.8 Flash-Next UD-Q4_K_XL on the official
 | `serve-mtp` | The same API with the measured MTP-4 configuration from the repository-root comparison. |
 
 The image tag comes from `GUFO_RUNTIME_VERSION` in `.env`, pinned to
-`0.42.0` (2026-12-12). The floors are lower: `0.40.0` (2026-12-04) is the
+`0.43.0` (2026-12-17). The floors are lower: `0.40.0` (2026-12-04) is the
 first release containing the DFlash2 drafter, so `serve` needs it, and
 `serve-mtp` also runs on the `0.39.0` the root comparison validated
-Flash-Next on. What `0.42.0` brings this model is per-request GGUF LoRA
-adapters applied through the target, the MTP head and the DFlash2
-verification alike (#1538), the qwen attention work (#1912, #1946, #1949)
-and the fix for concurrent hipBLASLt matmul dispatch aborts (#1899, #1865).
-Gufo publishes no Flash-Next throughput numbers for it, so read the bump as
-stability, not speed.
+Flash-Next on. What `0.43.0` brings is measured speed: its batched-decode
+series (#2018 with #2035) moved `serve-mtp`'s exact shape - shared Q8_0
+head, two sessions - from 50.0 to 55.5 tok/s at one user and 55.2 to 57.7
+at two (+4.6%), identical output, and #2088 speeds up deep-context MTP and
+DFlash2 decoding in the same engine work. The qwen fixes worth naming for
+a three-session image server: #2023 (compact tool-call values parsed like
+vLLM/SGLang/llama.cpp), #1974 (Qwen tool-call order, paused-decoder
+counting) and #2066 (GTT session state budgeted where a memory cgroup
+charges it). The model lock file is byte-identical to v0.42.0's, so
+nothing here re-pins. The release also serves Flash-Next TP=2 across two
+hosts over RDMA (prefill +14-27%, decode +12-42% over one host, per
+upstream's December 16 tables) - but that needs a second Strix Halo and
+refuses the DFlash2 drafter; on this single Desktop the configuration is
+unchanged.
 
 ## DFlash2 vs MTP
 
@@ -33,7 +41,10 @@ to AR in both modes. MTP keeps a small lead on follow-up turns that
 rework earlier answers, on short tool calls and on copies from far back
 in a long prompt - `serve-mtp` covers those and reproduces the September
 numbers. The drafter costs ~0.3 GB of weights plus a fixed 62 MiB of
-state per session; the 2.6 GB MTP head only matters for `serve-mtp`.
+state per session; the 2.6 GB MTP head only matters for `serve-mtp`. The
+DFlash2-over-MTP margins were measured before 0.43's batched-decode
+series lifted the MTP side too; upstream has not re-published the head to
+head on the new tag.
 
 ## Model directory
 

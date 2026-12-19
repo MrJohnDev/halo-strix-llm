@@ -22,10 +22,12 @@
 # and "expert vector pair GEMM failed". That is a kernel capability gap,
 # not a memory shortage - the loader prints host_available_mib and
 # gpu_device_free_mib beside it, but lowering --context or --sessions
-# cannot change it. #1822 ships in v0.42.0, which is what example.env
-# pins; until that release existed this file pinned an edge build by
-# digest (README, "Why this project needed 0.42.0"). Beyond it the usual
-# floor applies: v0.40.0 (2026-12-04) is the first release with qwen4exp
+# cannot change it. #1822 ships in v0.42.0, the floor here; example.env
+# pins the newer 0.43.0 (2026-12-17), whose batched-decode series (#2018
+# with #2035) takes this quant's one-input Q6_K head to its DRAM roof.
+# Until 0.42.0 existed this file pinned an edge build by digest (README,
+# "Why this project needed 0.42.0"). Beyond the floor the usual chain
+# applies: v0.40.0 (2026-12-04) is the first release with qwen4exp
 # (0.39.0 refused the checkpoint as an unknown architecture) and serve
 # (DFlash2) needs the v0.41.0 (2026-12-08) drafter support.
 name: gufo-qwen4-35b-a3b-q6-k-xl
@@ -86,9 +88,11 @@ services:
       - "18080"
       - --sessions
       - "3"
-      # Image parts arrive base64-encoded, so a single photo goes past the
-      # 8 MiB request-body default and gets 413. The engine allows 20 MiB
-      # of encoded image data per request; 32 MiB covers the base64 copy.
+      # Image parts arrive base64-encoded, so a single photo needs a real
+      # allowance: a request's images share 3/4 of this limit (minimum 20
+      # MiB), 20 MiB per image. 0.43.0 raised the default to 128 MiB
+      # (#2021); the explicit 32 MiB is kept to cap server memory, and its
+      # 24 MiB image budget still covers one base64 photo.
       - --max-request-bytes
       - "33554432"
       - llm
@@ -267,8 +271,8 @@ services:
       HF_REVISION: 3260a77d6f04ad2a5b227b1915b6a1d148140fad
       # HEAD as checked 2026-12-10. Against the previous pin 3ef64303 this
       # carries Qwen's December 7 MTP update (400b9113, the revision
-      # src/models/qwen4_35b_a3b/models.lock.json pins in both gufo 0.41.0
-      # and 0.42.0): shard 1
+      # src/models/qwen4_35b_a3b/models.lock.json pins in gufo 0.41.0
+      # through 0.43.0): shard 1
       # of each quant changed - it holds the built-in MTP head, now 8-21%
       # faster at 1-8 users and 21-41% at depth - while shard 2 and the
       # engram files are byte-identical across the chain, so re-running an
@@ -303,7 +307,7 @@ services:
     # TARGET_DIR inside the mounted tree: the fetcher refuses a destination
     # that does not exist. Repository, revision and file are the exact pair
     # pinned by src/models/qwen4_35b_a3b/models.lock.json in gufo 0.41.0
-    # and 0.42.0 alike.
+    # through 0.43.0.
     entrypoint:
       - /bin/sh
     command:

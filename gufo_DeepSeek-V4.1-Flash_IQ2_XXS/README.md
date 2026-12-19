@@ -18,21 +18,54 @@ shard's own GGUF header, so the flags below are checked against the same
 source the loader reads. Source
 [`unsloth/DeepSeek-V4.1-Flash-1017-GGUF`](https://huggingface.co/unsloth/DeepSeek-V4.1-Flash-1017-GGUF),
 revision `dfcee0ec8d6b874c6663eca0fc55d90ab32534c8` (HEAD as checked
-2026-12-13) - which is also what the engine's own
-`src/models/deepseek41flash/models.lock.json` pins, byte-identical between
-v0.41.0 and v0.42.0, so this tree is exactly what `gufo model install
-deepseek41` writes. MIT, like the drafter.
+2026-12-13) - which is what the engine's own
+`src/models/deepseek41flash/models.lock.json` pinned for `deepseek41`
+through v0.42.0 and what its `deepseek41-1017` entry pins from v0.43.0 on,
+so this tree is exactly what `gufo model install deepseek41-1017` writes
+today. MIT, like the drafter.
 
-> **Engine support.** `example.env` pins `GUFO_RUNTIME_VERSION=0.42.0`
-> (2026-12-12). The floor is **v0.41.0** (2026-12-08): `deepseek41flash`
+> **Engine support.** `example.env` pins `GUFO_RUNTIME_VERSION=0.43.0`
+> (2026-12-17). The floor is **v0.41.0** (2026-12-08): `deepseek41flash`
 > arrived there (#1640, merged 2026-12-06), in the same release that retired
 > the older DeepSeek V4 support (#1715), so 0.40.0 and earlier do not know
-> this architecture at all. Nothing between v0.41.0 and v0.42.0 touches this
-> model, so the newer tag is a runtime refresh rather than a requirement -
-> what it buys here is the fix for concurrent hipBLASLt matmul dispatch
-> aborts (#1899, #1865) and the memory-accounting fixes (#1363, #1894), the
-> parts of the engine a server whose weights stream from an SSD leans on
-> hardest.
+> this architecture at all. 0.42.0 was a refresh rather than a requirement -
+> concurrent hipBLASLt matmul dispatch aborts (#1899, #1865) and the
+> memory-accounting fixes (#1363, #1894), the parts of the engine a server
+> whose weights stream from an SSD leans on hardest. 0.43.0 is about speed
+> for exactly such a server: upstream puts **streamed-experts decode about
+> 20% ahead of 0.42.0** (the December kernel series #1984-#1992 and #2033,
+> the Q2_K_XL/IQ2_XXS work of #2116, and #2126's bit-identical router,
+> prefill attention and indexer kernels). It also moved the engine's own
+> lock to the 1214 weights release - the pinned 1017 tree still loads,
+> unchanged, as `deepseek41-1017`; see
+> [Following upstream's 1214 move](#following-upstreams-1214-move).
+
+## Following upstream's 1214 move
+
+v0.43.0 moved the engine's `deepseek41` lock entry to Unsloth's **1214**
+release: `gufo model install deepseek41` now writes
+[`unsloth/DeepSeek-V4.1-Flash-1214-GGUF`](https://huggingface.co/unsloth/DeepSeek-V4.1-Flash-1214-GGUF)
+at revision `d84dcdef7b153330554f89c54070152486b12b8f` plus Lucebox's
+matching drafter, `Lucebox/DeepSeek-V4.1-Flash-1214-ROCMFP-GGUF` at
+`8b218357ba980f6f20a235683ab4084b402a58a3`
+(`DeepSeek-V4.1-Flash-1214-DSpark-draft-Q2K-Q4K.gguf`, 4,923,041,440
+bytes, sha256
+`8c7f297ec5675c5c722c898ee9ce8370922012cc3c12aef7f829914a16ed034c`).
+The release adds two more builds of the same checkpoint - `deepseek41-q2`
+(`UD-Q2_K_XL`, 334.8 GB) and `deepseek41-q4` (`UD-Q4_K_XL`, 506.9 GB) -
+which upstream sizes for 192 GiB hosts or two-host TP=2 pairs, not this
+128 GB Desktop.
+
+This project **stays on the 1017 tree**: the v0.43.0 lock pins the same
+repository, revision and files as `deepseek41-1017`, so the tag bump
+downloads nothing. Loading it on 0.43 prints #2072's template warning -
+#2104 pins DeepSeek's own V4.1 chat templates, and the newer one ships
+embedded in the 1214 GGUFs - expected for a 1017 tree and harmless. To
+follow upstream anyway: swap the two `HF_REPO`/`HF_REVISION` pairs in the
+`download` and `download-dspark` profiles and re-fetch ~300 GB + 4.9 GB.
+1214's `UD-IQ2_XXS` shard 6 is the same 135.2 GB `Q5_K` Engram, so the
+same `HF_HUB_DISABLE_XET=0` story applies; every number quoted in this
+README was measured on the 1017 tree.
 
 ## Why the weights stream
 
@@ -93,7 +126,10 @@ as shard 6 and this same Q2K/Q4K drafter, greedy, thinking off, HTTP,
 | 131,072 | 18.75 | 25.83 | 61.24 |
 
 About **+41% at one user**, holding across depth, and far more on text the
-model wants to copy. The multi-user rows (context 4,096 per user) are 81.77
+model wants to copy. That table is a 2026-12-04 build; 0.43.0's kernel
+series lifted the decode underneath it (~+20% streamed, per the release
+notes) without republishing the DSpark head-to-head, so expect roughly
+proportional gains on the pinned tag. The multi-user rows (context 4,096 per user) are 81.77
 tokens/s aggregate for AR against 85.85 for DSpark at eight users - the
 drafter pays off most where a single session spends its time. Prefill runs
 1,071.83 tokens/s at depth 0, and that speed comes from how this model
@@ -119,7 +155,7 @@ which is what `download-dspark` fetches.
 | `--context` | `32768` | Upstream's documented shape for this model. The checkpoint declares 1,048,576 and decode is flat out to a 131,072-token prefix (18.75 against 18.48 tokens/s AR), while prefill falls to 898.97 over the same range - raise this with the state pool, not the weights, in mind. |
 | `--think on` + `--reasoning-effort high` | | Thinking on with `high` effort is the model's own default, as in the DeepSeek API. Per request: `reasoning_effort` (`xhigh`/`high`/`low`/`off`, or `"none"` / `enable_thinking: false` against a `--think off` server), and `reasoning_budget_tokens` for a hard cutoff. |
 | `--temperature 1.0 --top-p 1.0` | | The checkpoint's own `general.sampling.temp` / `general.sampling.top_p`. No top_k is declared, and `min_p 0.0`, `presence_penalty 0.0` and `repetition_penalty 1.0` are engine defaults. |
-| `--max-request-bytes` | `33554432` | Images arrive base64-encoded, so one photo goes past the 8 MiB body default and gets 413; the engine allows 20 MiB of encoded image data per request. Not about this model. |
+| `--max-request-bytes` | `33554432` | Images arrive base64-encoded and need a real allowance: a request's images share 3/4 of this limit (minimum 20 MiB), 20 MiB per image. 0.43.0 raised the default to 128 MiB (#2021); the explicit 32 MiB caps server memory and still covers one photo. Not about this model. |
 | `--max-pending` | `4` | One session with a short queue, so a waiting client is told early instead of timing out behind a 1M-token prompt. |
 | `--cache-disk /cache` | | See "Prompt cache". |
 | `--speculative dspark --dspark-model DSpark/...` | | The mode above: +41% at one user, greedy output identical to AR. |
@@ -138,7 +174,8 @@ directory to exactly one server - a second server pointed at the same one
 fails at startup - so every project keeps its own. The tier is capped at
 8 GiB unless `--cache-disk-bytes` raises it, and it is what makes restarts
 cheap: Gufo restored a 24,866-token prompt from disk in 1.8 s against about
-50 s from scratch.
+50 s from scratch. From 0.43.0 the disk tier can also bound how long it
+keeps a checkpoint (#2061).
 
 The RAM tier is the one to think about on this model, because it competes
 with the expert store: by default it takes half the RAM available when the

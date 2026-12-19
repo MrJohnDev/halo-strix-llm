@@ -17,8 +17,7 @@ context; text, images, video. Source
 revision `3260a77d6f04ad2a5b227b1915b6a1d148140fad` (HEAD as checked
 2026-12-10). Against the previous pin `3ef64303` this carries Qwen's
 December 7 MTP update (`400b9113`, what `models.lock.json` pins in gufo
-0.41.0 and 0.42.0 alike
-pins): shard 1 of each quant changed - the built-in MTP head, now 8-21%
+0.41.0 through 0.43.0): shard 1 of each quant changed - the built-in MTP head, now 8-21%
 faster at 1-8 users and 21-41% at depth - while shard 2 and the engram
 files are byte-identical, so a re-download only refetches the ~30.4 GB
 shard 1. Against `400b9113` HEAD adds only `MTP/` files this project does
@@ -26,21 +25,27 @@ not fetch; unsloth's new `MTP/dflash-*.gguf` drafter copy is not
 byte-identical to gufo-org's, which `download-dflash2` pins.
 
 > **Engine support.** This is the one Qwen4 quant that **no release before
-> 0.42.0 covers**: `example.env` pins `GUFO_RUNTIME_VERSION=0.42.0`
-> (2026-12-12) because gufo #1822 (`3224d00`, 2026-12-09) is what lets the
-> routed experts' gate/up pair GEMM take Q6_K, and that commit reached a
-> release only in v0.42.0. On 0.41.0 and below the model loads for ~13 s and
-> then dies - see
+> 0.42.0 covers**, so 0.42.0 is the floor: gufo #1822 (`3224d00`,
+> 2026-12-09) is what lets the routed experts' gate/up pair GEMM take Q6_K,
+> and that commit reached a release only in v0.42.0. On 0.41.0 and below the
+> model loads for ~13 s and then dies - see
 > [Why this project needed 0.42.0](#why-this-project-needed-0420).
+> `example.env` pins `GUFO_RUNTIME_VERSION=0.43.0` (2026-12-17) above that
+> floor.
 > The rest of the floor is the usual one: v0.41.0 (2026-12-08) is the first
 > release that runs the DFlash2 drafter on Qwen4 (`serve` needs it), v0.40.0
 > (2026-12-04) the first that contains `qwen4exp` at all - the older 0.39.0
 > refuses the checkpoint with an unknown-architecture error - and still runs
 > `serve-mtp`. 0.41.0 also fixes the qwen4exp rotary embeddings from
 > position 131,072 and an overwrite that broke MTP decoding near
-> 125,000-token prompts, both relevant at this model's 1M context, and
+> 125,000-token prompts, both relevant at this model's 1M context,
 > 0.42.0 adds the Qwen4 prefill/decode speed-up (#1829 with #1928 and
-> #1937) on top.
+> #1937) on top, and 0.43.0 continues with the batched-decode series
+> (#2018 with #2035): +7.6-10.4% median decode at 1-8 users measured on
+> the model's Q4 tree with prefill unchanged, with #2018 running the
+> one-input Q6_K head at its DRAM roof and #2088 speeding up deep-context
+> MTP and DFlash2 decoding. The lock file is byte-identical from 0.41.0
+> through 0.43.0, so nothing here re-pins.
 
 Q6 vs Q4 (Unsloth quant sweep): KLD vs BF16 0.0247 vs 0.0375, accuracy
 94.9% vs 95.0% - within noise of each other and of BF16, at equal decode
@@ -76,20 +81,21 @@ Q6_K stays 14). Two things about that message mislead:
   and the same tree loads as soon as the kernels know Q6_K.
 
 **v0.42.0 (2026-12-12) contains the fix** - its CHANGELOG lists #1822 - so
-this project now pins that release instead of an edge build, and it is the
-floor here. Two footnotes for anyone comparing builds:
+0.42.0 became this project's floor in place of the edge build (the pin has
+since moved to 0.43.0). Two footnotes for anyone comparing builds:
 
 - **`3224d00` is not alone in the release.** `v0.42.0` is 85 commits past
   the fix, so a bisect that blames 0.42.0 for something should not stop at
   #1822; and 0.41.0 was 27 commits *behind* it, which is why the same
   failure text on 0.41.0 is not a regression but the missing kernel.
   `docker inspect --format '{{index .Config.Labels
-  "org.gufo.engine.revision"}}' <image>` reads `4c07096a...` for the pinned
-  tag, not the fix itself.
+  "org.gufo.engine.revision"}}' <image>` reads `b4ffa663...` for the pinned
+  0.43.0 tag (`4c07096a...` for 0.42.0), not the fix itself.
 - **The *file* pins never moved.**
   `src/models/qwen4_35b_a3b/models.lock.json` is byte-identical between
-  v0.41.0 and v0.42.0, so `download-dflash2`'s drafter (`66d7eb47`) and
-  `mmproj-BF16.gguf` are exactly what the engine installs itself on both.
+  v0.41.0 and v0.43.0, so `download-dflash2`'s drafter (`66d7eb47`) and
+  `mmproj-BF16.gguf` are exactly what the engine installs itself on all
+  three.
 
 The history, since the digest still appears in old `.env` copies: until
 0.42.0 existed this project pinned `edge@sha256:5e4020828223e5e9a8dd381f62af54cd8b08ad5240e7e4c39da65383f649eab9`

@@ -25,12 +25,16 @@
 # which every release's gate/up pair GEMM accepts - #1822 only concerns
 # Q6_K tensors.
 #
-# example.env pins 0.42.0 (2026-12-12), the release whose notes single this
-# quant out: Qwen4-35B-A3B Q8KXL decode throughput about +18% with or
-# without the drafter (#1829 with #1928/#1937), #1911 (DFlash2 drafting over
-# a format-state head and BF16 token embedding) and #1863 (short prefill
-# passes on the BF16 residual). Its models.lock.json is byte-identical to
-# 0.41.0's, so the download pins below are unchanged.
+# example.env pins 0.43.0 (2026-12-17). 0.42.0 was the release whose notes
+# single this quant out - Qwen4-35B-A3B Q8KXL decode throughput about +18%
+# with or without the drafter (#1829 with #1928/#1937), #1911 (DFlash2
+# drafting over a format-state head and BF16 token embedding) and #1863
+# (short prefill passes on the BF16 residual) - and 0.43.0 follows with
+# #2035, faster Q8 prompt processing and multi-session decoding, plus
+# #2088 (deep-context MTP and DFlash2 decoding) and #2002 (BF16
+# projections read from a lossless 12.25-bit copy). Its models.lock.json
+# is byte-identical from 0.41.0 through 0.43.0, so the download pins below
+# are unchanged.
 name: gufo-qwen4-35b-a3b-q8-k-xl
 
 x-runtime: &runtime
@@ -90,9 +94,11 @@ services:
       - "18080"
       - --sessions
       - "3"
-      # Image parts arrive base64-encoded, so a single photo goes past the
-      # 8 MiB request-body default and gets 413. The engine allows 20 MiB
-      # of encoded image data per request; 32 MiB covers the base64 copy.
+      # Image parts arrive base64-encoded, so a single photo needs a real
+      # allowance: a request's images share 3/4 of this limit (minimum 20
+      # MiB), 20 MiB per image. 0.43.0 raised the default to 128 MiB
+      # (#2021); the explicit 32 MiB is kept to cap server memory, and its
+      # 24 MiB image budget still covers one base64 photo.
       - --max-request-bytes
       - "33554432"
       - llm
@@ -315,8 +321,8 @@ services:
     # unsloth's, so it gets its own one-shot service. The mkdir keeps
     # TARGET_DIR inside the mounted tree: the fetcher refuses a destination
     # that does not exist. Repository, revision and file are the exact pair
-    # pinned by src/models/qwen4_35b_a3b/models.lock.json in gufo 0.41.0 and
-    # 0.42.0 alike -
+    # pinned by src/models/qwen4_35b_a3b/models.lock.json in gufo 0.41.0
+    # through 0.43.0 -
     # the qwen4-35b-a3b-q8 entry uses this same Q4_K_M drafter for the Q8
     # target, exactly as the Q4 entry does.
     entrypoint:

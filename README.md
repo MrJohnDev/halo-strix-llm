@@ -49,11 +49,18 @@ the revision the source build pins; the newer v0.40.0 (2026-12-04) adds the
 DFlash2 drafter for Flash-Next and Qwen4 35B-A3B support, v0.41.0
 (2026-12-08) runs that drafter on Qwen4 too (+8-10% over its built-in MTP
 head), fixes the qwen4exp rotary embeddings from position 131,072 and adds
-DeepSeek V4.1 Flash, and v0.42.0 (2026-12-12) is the Qwen4 speed release
+DeepSeek V4.1 Flash, v0.42.0 (2026-12-12) is the Qwen4 speed release
 (about +18% Q8KXL decode, #1829) that also carries the Q6_K expert kernels
-of #1822, which is why every project now runs a released tag again. The
-per-model projects pin `GUFO_RUNTIME_VERSION` and run those releases; the
-root `gufo-build` profile keeps the frozen source revision and the measured
+of #1822 - which is why every project now runs a released tag again - and
+v0.43.0 (2026-12-17) continues that line: batched multi-session decode
+(+7.6-10.4% on Qwen4-35B-A3B, +4.6% on the measured Flash-Next MTP shape),
+about 20% faster streamed DeepSeek V4.1 Flash decode, and a move of that
+model's engine lock to the 1214 weights release (the 1017 trees the
+projects pin stay supported as `deepseek41-1017`). On two-machine hosts it
+also serves Flash-Next and DeepSeek TP=2 over RDMA; single-host setups see
+no configuration change. The per-model projects pin `GUFO_RUNTIME_VERSION`
+and run those releases - v0.43.0 as of the 2026-12-19 check; the root
+`gufo-build` profile keeps the frozen source revision and the measured
 MTP-4 configuration.
 
 ## Files
@@ -141,10 +148,13 @@ curl -s http://127.0.0.1:18080/v1/models \
 ```
 
 `['text']` means the sidecar is missing or unreadable; `['text', 'image']`
-means image parts work. Every Gufo service here raises `--max-request-bytes`
-from the 8 MiB default to 32 MiB: clients send images as base64 data URLs, and
-the engine's own allowance of 20 MiB of encoded image data per request already
-inflates past 8 MiB, which returns `413`.
+means image parts work. Every Gufo service here sets `--max-request-bytes`
+to an explicit 32 MiB: clients send images as base64 data URLs, and one
+photo needs the allowance. On the frozen `ca42c1` engine the default is
+8 MiB, so the override matters there; the 0.43.0 releases raised the
+default to 128 MiB (#2021) and let a request's images share 3/4 of the
+configured limit with a 20 MiB per-image cap. 32 MiB works on both: it
+covers one base64 photo and caps request memory.
 
 What the engine accepts, from the [Gufo server guide](https://github.com/gufo-org/gufo/blob/ca42c1761cc900cd823961e58d9c02ee9bf86133/docs/server.md#images):
 PNG, JPEG or WebP, up to 32 megapixels each and 20 MiB plus 15 seconds of
@@ -274,7 +284,7 @@ prefill throughput or thermally steady-state behavior.
 ## Image identity
 
 - Gufo official runtime image: every per-model project pins
-  `GUFO_RUNTIME_VERSION=0.42.0` (released 2026-12-12), so all five run the
+  `GUFO_RUNTIME_VERSION=0.43.0` (released 2026-12-17), so all five run the
   same released tag. The floors differ, and they are what each project's
   README explains: 0.40.0 was the first build with the DFlash2 drafter and
   Qwen4 35B-A3B support, 0.41.0 adds the DFlash2 drafter for Qwen4 itself,
@@ -287,6 +297,10 @@ prefill throughput or thermally steady-state behavior.
   release in v0.42.0, so the project has moved off the `edge` digest it
   pinned onto the tag - see
   [that project's README](gufo_Qwen4-35B-A3B_Q6_K_XL/README.md#why-this-project-needed-0420).
+  The 0.42.0 to 0.43.0 bump is a tag bump everywhere: the Qwen projects'
+  model locks are byte-identical through v0.41.0 to v0.43.0, and the
+  DeepSeek project's 1017 tree is what the 0.43.0 lock pins as
+  `deepseek41-1017`, so no project re-downloads anything.
 - Gufo source-built image observed locally (gufo-build profile):
   `sha256:ca42c1761cc900cd823961e58d9c02ee9bf86133`.
   This is a local image ID, not a public download. `docker compose --profile

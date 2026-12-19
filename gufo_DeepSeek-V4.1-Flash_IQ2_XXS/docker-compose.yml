@@ -26,11 +26,14 @@
 # RUNTIME FLOOR: v0.41.0 (2026-12-08) - deepseek41flash arrived there
 # (#1640, merged 2026-12-06) and the same release retired the older DeepSeek
 # V4 support (#1715), so 0.40.0 and earlier do not know this architecture at
-# all. Nothing between v0.41.0 and v0.42.0 touches this model, so the pinned
-# 0.42.0 is a runtime refresh rather than a requirement: what it buys here
-# is the fix for concurrent hipBLASLt matmul dispatch aborts (#1899, #1865)
-# and the memory-accounting fixes (#1363, #1894) around a server that lives
-# on streamed reads.
+# all. 0.42.0 was a refresh, not a requirement (hipBLASLt dispatch aborts
+# #1899/#1865, memory-accounting fixes #1363/#1894). example.env pins
+# v0.43.0 (2026-12-17), which decodes streamed experts about 20% faster
+# (#1984-#1992, #2033, #2116, and #2126's bit-identical router/attention/
+# indexer kernels) and moved the engine's deepseek41 lock entry to the 1214
+# weights release - but the lock keeps this pinned 1017 tree unchanged as
+# deepseek41-1017 (with #2072's template warning on load), so the bump
+# downloads nothing new; see the README.
 name: gufo-deepseek-v4.1-flash-iq2-xxs
 
 x-runtime: &runtime
@@ -107,9 +110,11 @@ services:
       # one; raising this is a trade, not a free win.
       - --sessions
       - "1"
-      # Image parts arrive base64-encoded, so a single photo goes past the
-      # 8 MiB request-body default and gets 413. The engine allows 20 MiB
-      # of encoded image data per request; 32 MiB covers the base64 copy.
+      # Image parts arrive base64-encoded, so a single photo needs a real
+      # allowance: a request's images share 3/4 of this limit (minimum 20
+      # MiB), 20 MiB per image. 0.43.0 raised the default to 128 MiB
+      # (#2021); the explicit 32 MiB is kept to cap server memory, and its
+      # 24 MiB image budget still covers one base64 photo.
       - --max-request-bytes
       - "33554432"
       - llm
@@ -184,9 +189,10 @@ services:
       HF_REPO: unsloth/DeepSeek-V4.1-Flash-1017-GGUF
       HF_REVISION: dfcee0ec8d6b874c6663eca0fc55d90ab32534c8
       # HEAD as checked 2026-12-13, and the exact revision gufo's
-      # src/models/deepseek41flash/models.lock.json pins for deepseek41 -
-      # byte-identical between v0.41.0 and v0.42.0 - so this tree is what
-      # gufo model install deepseek41 writes. Shard 6 is the Q5_K Engram
+      # src/models/deepseek41flash/models.lock.json pinned for deepseek41
+      # through v0.42.0; v0.43.0 moved deepseek41 to the 1214 release and
+      # pins this tree under the name deepseek41-1017, so gufo model install
+      # deepseek41-1017 writes exactly this tree. Shard 6 is the Q5_K Engram
       # table: part of the build, not an optional upgrade, and Gufo reads
       # its rows from the SSD instead of pinning them.
       # Shard 6 is 135.2 GB, past the regular CDN's 50 GB per-file cap, so a
@@ -214,8 +220,10 @@ services:
     # repository, not unsloth's, so it gets its own one-shot service. The
     # mkdir keeps TARGET_DIR inside the mounted tree: the fetcher refuses a
     # destination that does not exist. Repository, revision and file are the
-    # exact pair pinned by src/models/deepseek41flash/models.lock.json in
-    # both v0.41.0 and v0.42.0.
+    # exact pair src/models/deepseek41flash/models.lock.json pinned for
+    # deepseek41 in v0.41.0 and v0.42.0 and keeps under deepseek41-1017 from
+    # v0.43.0 (whose deepseek41 entry installs Lucebox's 1214 drafter
+    # instead).
     entrypoint:
       - /bin/sh
     command:

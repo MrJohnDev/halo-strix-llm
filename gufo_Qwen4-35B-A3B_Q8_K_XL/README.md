@@ -17,7 +17,7 @@ context; text, images, video. Source
 revision `3260a77d6f04ad2a5b227b1915b6a1d148140fad` (HEAD as checked
 2026-12-10) - the pin the Q4 and Q6 projects use. Against the previous pin
 `3ef64303` it carries Qwen's December 7 MTP update (`400b9113`, what gufo
-`models.lock.json` pins in gufo 0.41.0 and 0.42.0 alike): shard 1 changed -
+`models.lock.json` pins in gufo 0.41.0 through 0.43.0): shard 1 changed -
 the built-in MTP
 head, now 8-21% faster at 1-8 users and 21-41% at depth - while shard 2
 and the engram files are byte-identical, so a re-download only refetches
@@ -38,8 +38,8 @@ Strix Halo against Q4's ~60 and ~3,300-3,600, and the model page puts it
 at about half Q4's generation speed. This project exists so you can
 measure what that buys in quality here.
 
-> **Engine support.** `example.env` pins `GUFO_RUNTIME_VERSION=0.42.0`
-> (2026-12-12). The floor for **both** serve profiles is 0.41.0
+> **Engine support.** `example.env` pins `GUFO_RUNTIME_VERSION=0.43.0`
+> (2026-12-17). The floor for **both** serve profiles is 0.41.0
 > (2026-12-08): it is the first release that loads this quant at all - Gufo
 > added it as `qwen4-35b-a3b-q8` (#1679, merged 2026-12-06) and its lock
 > file ships it - because the MTP block (`blk.40`), routed experts
@@ -60,9 +60,14 @@ measure what that buys in quality here.
 > per mode), plus two fixes on this build's unusual tensors: #1911 lets
 > DFlash2 draft over a format-state head and a BF16 token embedding, and
 > #1863 keeps short prefill passes on the BF16 residual and paired expert
-> routes. 0.41.0's rotary fix at position 131,072 and its MTP overwrite fix
-> near 125,000-token prompts stay in force, and the model lock file is
-> byte-identical to v0.41.0's, so nothing here is re-pinned.
+> routes. 0.43.0 follows with **#2035, faster Q8 prompt processing and
+> multi-session decoding**, plus #2088 (deep-context MTP and DFlash2
+> decoding) and #2002 (BF16 projections read from a lossless 12.25-bit
+> copy - on this quant the MTP block itself is BF16 end to end). 0.41.0's
+> rotary fix at position 131,072 and its MTP overwrite fix near
+> 125,000-token prompts stay in force, and the model lock file is
+> byte-identical from v0.41.0 through v0.43.0, so nothing here is
+> re-pinned.
 
 ## DFlash2 vs the built-in MTP head on this quant
 

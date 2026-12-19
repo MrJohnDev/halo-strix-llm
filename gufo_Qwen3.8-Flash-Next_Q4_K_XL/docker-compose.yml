@@ -15,7 +15,9 @@
 # serve needs a runtime with DFlash2 support: Gufo v0.40.0 (2026-12-04) is
 # the first release that has it. serve-mtp (the September comparison's
 # configuration) also runs on 0.39.0. Those are the floors; example.env
-# pins the newest release, 0.42.0 (2026-12-12).
+# pins the newest release, 0.43.0 (2026-12-17), whose batched-decode
+# series (#2018 with #2035) is measured +4.6% at two users on serve-mtp's
+# shape and whose #2088 speeds up deep-context speculation.
 name: gufo-flash-next-q4-k-xl
 
 x-runtime: &runtime
@@ -68,9 +70,11 @@ services:
       - "18080"
       - --sessions
       - "3"
-      # Image parts arrive base64-encoded, so a single photo goes past the
-      # 8 MiB request-body default and gets 413. The engine allows 20 MiB
-      # of encoded image data per request; 32 MiB covers the base64 copy.
+      # Image parts arrive base64-encoded, so a single photo needs a real
+      # allowance: a request's images share 3/4 of this limit (minimum 20
+      # MiB), 20 MiB per image. 0.43.0 raised the default to 128 MiB
+      # (#2021); the explicit 32 MiB is kept to cap server memory, and its
+      # 24 MiB image budget still covers one base64 photo.
       - --max-request-bytes
       - "33554432"
       - llm
