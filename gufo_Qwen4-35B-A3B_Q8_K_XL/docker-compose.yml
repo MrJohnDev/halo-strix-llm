@@ -25,15 +25,17 @@
 # which every release's gate/up pair GEMM accepts - #1822 only concerns
 # Q6_K tensors.
 #
-# example.env pins 0.43.0 (2026-12-17). 0.42.0 was the release whose notes
+# example.env pins 0.44.0 (2026-12-20). 0.42.0 was the release whose notes
 # single this quant out - Qwen4-35B-A3B Q8KXL decode throughput about +18%
 # with or without the drafter (#1829 with #1928/#1937), #1911 (DFlash2
 # drafting over a format-state head and BF16 token embedding) and #1863
-# (short prefill passes on the BF16 residual) - and 0.43.0 follows with
+# (short prefill passes on the BF16 residual) - 0.43.0 follows with
 # #2035, faster Q8 prompt processing and multi-session decoding, plus
 # #2088 (deep-context MTP and DFlash2 decoding) and #2002 (BF16
-# projections read from a lossless 12.25-bit copy). Its models.lock.json
-# is byte-identical from 0.41.0 through 0.43.0, so the download pins below
+# projections read from a lossless 12.25-bit copy), and 0.44.0 adds
+# #2250: prefill at very long context +13% at 512K and +32% at 1M, with
+# this quant's long-context AR rows re-measured on that build. Its models.lock.json
+# is byte-identical from 0.41.0 through 0.44.0, so the download pins below
 # are unchanged.
 name: gufo-qwen4-35b-a3b-q8-k-xl
 
@@ -322,7 +324,7 @@ services:
     # TARGET_DIR inside the mounted tree: the fetcher refuses a destination
     # that does not exist. Repository, revision and file are the exact pair
     # pinned by src/models/qwen4_35b_a3b/models.lock.json in gufo 0.41.0
-    # through 0.43.0 -
+    # through 0.44.0 -
     # the qwen4-35b-a3b-q8 entry uses this same Q4_K_M drafter for the Q8
     # target, exactly as the Q4 entry does.
     entrypoint:

@@ -1,13 +1,13 @@
 # gufo_DeepSeek-V4.1-Flash_IQ2_XXS
 
-DeepSeek V4.1 Flash 1017 UD-IQ2_XXS on the official
+DeepSeek V4.1 Flash 1214 UD-IQ2_XXS on the official
 `ghcr.io/gufo-org/toolboxes/gufo-runtime` image. One project, three
 profiles:
 
 | Profile | What it does |
 | --- | --- |
 | `download` | One-shot fetch of the six shards and the vision sidecar (~285 GB), then exits. Builds nothing: reuses the `hf-model-downloader:local` image already built at the repository root. |
-| `download-dspark` | One-shot fetch of the 4.9 GB DSpark drafter from `Lucebox/DeepSeek-V4.1-Flash-1017-ROCMFP-GGUF` into `MODELS_DIR/DSpark/`, then exits. |
+| `download-dspark` | One-shot fetch of the 4.9 GB DSpark drafter from `Lucebox/DeepSeek-V4.1-Flash-1214-ROCMFP-GGUF` into `MODELS_DIR/DSpark/`, then exits. |
 | `serve` | OpenAI-compatible API on ${API_PORT:-18080} as `deepseek-v4.1-flash`, speculating with the **DSpark drafter** - the only speculative mode this model has. |
 
 The model (`deepseek41`, `general.size_label` 748B-A16B): 40 layers, 384
@@ -16,16 +16,16 @@ n-gram table read in layers 1 and 14, native 1,048,576-token context (YaRN
 16x over a 65,536 base); text and images. Those numbers come from the first
 shard's own GGUF header, so the flags below are checked against the same
 source the loader reads. Source
-[`unsloth/DeepSeek-V4.1-Flash-1017-GGUF`](https://huggingface.co/unsloth/DeepSeek-V4.1-Flash-1017-GGUF),
-revision `dfcee0ec8d6b874c6663eca0fc55d90ab32534c8` (HEAD as checked
-2026-12-13) - which is what the engine's own
-`src/models/deepseek41flash/models.lock.json` pinned for `deepseek41`
-through v0.42.0 and what its `deepseek41-1017` entry pins from v0.43.0 on,
-so this tree is exactly what `gufo model install deepseek41-1017` writes
-today. MIT, like the drafter.
+[`unsloth/DeepSeek-V4.1-Flash-1214-GGUF`](https://huggingface.co/unsloth/DeepSeek-V4.1-Flash-1214-GGUF),
+revision `d84dcdef7b153330554f89c54070152486b12b8f` - the December 14
+weights release the engine's own
+`src/models/deepseek41flash/models.lock.json` has pinned as `deepseek41`
+since v0.43.0 and still pins in v0.44.0 (shard sha256s checked against
+the HF tree on 2026-12-23), so this tree is what `gufo model install
+deepseek41` writes. MIT, like the drafter.
 
-> **Engine support.** `example.env` pins `GUFO_RUNTIME_VERSION=0.43.0`
-> (2026-12-17). The floor is **v0.41.0** (2026-12-08): `deepseek41flash`
+> **Engine support.** `example.env` pins `GUFO_RUNTIME_VERSION=0.44.0`
+> (2026-12-20). The floor is **v0.41.0** (2026-12-08): `deepseek41flash`
 > arrived there (#1640, merged 2026-12-06), in the same release that retired
 > the older DeepSeek V4 support (#1715), so 0.40.0 and earlier do not know
 > this architecture at all. 0.42.0 was a refresh rather than a requirement -
@@ -35,37 +35,65 @@ today. MIT, like the drafter.
 > for exactly such a server: upstream puts **streamed-experts decode about
 > 20% ahead of 0.42.0** (the December kernel series #1984-#1992 and #2033,
 > the Q2_K_XL/IQ2_XXS work of #2116, and #2126's bit-identical router,
-> prefill attention and indexer kernels). It also moved the engine's own
-> lock to the 1214 weights release - the pinned 1017 tree still loads,
-> unchanged, as `deepseek41-1017`; see
-> [Following upstream's 1214 move](#following-upstreams-1214-move).
+> prefill attention and indexer kernels), and 0.44.0 adds two more
+> bit-identical decode-kernel wins (#2137 chains the attention-output
+> and shared-expert launches, #2138 permutes LDS activation chunks),
+> expert-cache recency from routes ranked just past the top 6 (#2230),
+> tokenizer.json-style pre-tokenization on the 1214 weights (#2228),
+> and #2165 - host-memory caches stop being bounded by free GTT on a
+> small GPU heap, which is this container's 512 MiB UMA carve-out.
+> 0.43.0 also moved the engine's lock to the 1214 weights release, and
+> this project moved with it; see
+> [Switching to the 1214 tree](#switching-to-the-1214-tree).
 
-## Following upstream's 1214 move
+## Switching to the 1214 tree
 
 v0.43.0 moved the engine's `deepseek41` lock entry to Unsloth's **1214**
-release: `gufo model install deepseek41` now writes
+release, and this project's `download`/`download-dspark` profiles
+followed it: `gufo model install deepseek41` and the profiles here write
+the same tree -
 [`unsloth/DeepSeek-V4.1-Flash-1214-GGUF`](https://huggingface.co/unsloth/DeepSeek-V4.1-Flash-1214-GGUF)
-at revision `d84dcdef7b153330554f89c54070152486b12b8f` plus Lucebox's
-matching drafter, `Lucebox/DeepSeek-V4.1-Flash-1214-ROCMFP-GGUF` at
+at `d84dcdef7b153330554f89c54070152486b12b8f` (`UD-IQ2_XXS/*` + the root
+`mmproj-BF16.gguf`) plus Lucebox's matching drafter,
+`Lucebox/DeepSeek-V4.1-Flash-1214-ROCMFP-GGUF` at
 `8b218357ba980f6f20a235683ab4084b402a58a3`
 (`DeepSeek-V4.1-Flash-1214-DSpark-draft-Q2K-Q4K.gguf`, 4,923,041,440
-bytes, sha256
+bytes - the 1017 build's size - sha256
 `8c7f297ec5675c5c722c898ee9ce8370922012cc3c12aef7f829914a16ed034c`).
-The release adds two more builds of the same checkpoint - `deepseek41-q2`
-(`UD-Q2_K_XL`, 334.8 GB) and `deepseek41-q4` (`UD-Q4_K_XL`, 506.9 GB) -
-which upstream sizes for 192 GiB hosts or two-host TP=2 pairs, not this
-128 GB Desktop.
+The lock's per-shard sha256s match the HF tree (checked 2026-12-23). The
+1214 release also carries two bigger builds of the checkpoint,
+`deepseek41-q2` (`UD-Q2_K_XL`, 334.8 GB) and `deepseek41-q4`
+(`UD-Q4_K_XL`, 506.9 GB), which upstream sizes for 192 GiB hosts or
+two-host TP=2 pairs, not this 128 GB Desktop.
 
-This project **stays on the 1017 tree**: the v0.43.0 lock pins the same
-repository, revision and files as `deepseek41-1017`, so the tag bump
-downloads nothing. Loading it on 0.43 prints #2072's template warning -
-#2104 pins DeepSeek's own V4.1 chat templates, and the newer one ships
-embedded in the 1214 GGUFs - expected for a 1017 tree and harmless. To
-follow upstream anyway: swap the two `HF_REPO`/`HF_REVISION` pairs in the
-`download` and `download-dspark` profiles and re-fetch ~300 GB + 4.9 GB.
-1214's `UD-IQ2_XXS` shard 6 is the same 135.2 GB `Q5_K` Engram, so the
-same `HF_HUB_DISABLE_XET=0` story applies; every number quoted in this
-README was measured on the 1017 tree.
+What switching means in practice:
+
+- Re-run both download profiles. The 1214 shard names differ from the
+  1017 ones, so a tree that still holds the old build gets the new
+  files alongside it, and serve is unaffected either way - it names
+  shard 1 explicitly. `mmproj-BF16.gguf` keeps its name but not its
+  bytes; `hf` notices and refetches it (0.97 GB).
+- 1214's shard 6 is again the 135.2 GB `Q5_K` Engram, so the same
+  `HF_HUB_DISABLE_XET=0` cap story applies ("Downloading shard 6").
+- Once `/ready` succeeds against the 1214 shards, reclaim the ~300 GB
+  of leftovers:
+
+  ```bash
+  rm "$MODELS_DIR"/UD-IQ2_XXS/DeepSeek-V4.1-Flash-1017-*.gguf
+  rm "$MODELS_DIR"/DSpark/DeepSeek-V4.1-Flash-1017-DSpark-draft-Q2K-Q4K.gguf
+  ```
+
+- The engine still runs the old build - `models.lock.json` keeps the
+  exact 1017 repository/revision/files as `deepseek41-1017` - so a
+  pre-switch tree keeps working; it just carries #2072's template
+  warning on load (the template #2104 pins ships embedded in the 1214
+  GGUFs, which is one reason to move).
+- Every throughput number quoted in this README was measured on the
+  1017 build. Upstream re-measured the 1214 grids on Strix Halo on
+  December 19 (#2189): single-user AR decode sits 1.2-3.2% under the
+  December 4 rows and multi-user AR is up to 10.1% over them - the
+  re-measure runs on another host with a hotter GPU, so treat the
+  table as the 1017-era shape it is, not a tag-on-tag delta.
 
 ## Why the weights stream
 
@@ -141,11 +169,14 @@ agreeing (measured on another build during development); layer 20 still
 compresses every position, so the global KV and index keys stay complete.
 
 Unsloth also publishes DSpark drafters in the target's own repository
-(`dspark-DeepSeek-V4.1-Flash-1017-Q8_0.gguf` at the root, a BF16 copy under
-`dspark/`). Gufo's lock does **not** install those - it pins Lucebox's
-`DeepSeek-V4.1-Flash-1017-DSpark-draft-Q2K-Q4K.gguf` (4,923,041,440 bytes,
-sha256 `fa71f5455ec1405dac5fb6938b5af5102c9724ac50fcacf8ad5dd1aed367edaa`),
-which is what `download-dspark` fetches.
+(`dspark-DeepSeek-V4.1-Flash-1214-Q8_0.gguf` at the root, a BF16 copy under
+`dspark/`). Gufo's lock does **not** install those - since v0.43.0 it
+pins Lucebox's
+`DeepSeek-V4.1-Flash-1214-DSpark-draft-Q2K-Q4K.gguf` (4,923,041,440 bytes,
+sha256 `8c7f297ec5675c5c722c898ee9ce8370922012cc3c12aef7f829914a16ed034c`),
+which is what `download-dspark` fetches (the lock's `deepseek41-1017`
+entry keeps the old Q2K/Q4K drafter, sha256
+`fa71f5455ec1405dac5fb6938b5af5102c9724ac50fcacf8ad5dd1aed367edaa`).
 
 ## Serve parameters
 
@@ -195,16 +226,20 @@ on a fast NVMe drive, with room for the download:
 ```text
 deepseek-v4.1-flash-iq2-xxs/
 ├── UD-IQ2_XXS/          # 6 shards, 300.5 GB: 165.3 GB backbone + 135.2 GB Q5_K Engram
-│   ├── DeepSeek-V4.1-Flash-1017-UD-IQ2_XXS-00001-of-00006.gguf   # 5.8 MB
+│   ├── DeepSeek-V4.1-Flash-1214-UD-IQ2_XXS-00001-of-00006.gguf   # 5.8 MB
 │   ├── ...-00002-of-00006.gguf ...-00003-of-00006.gguf            # 49.96 + 49.95 GB
 │   ├── ...-00004-of-00006.gguf ...-00005-of-00006.gguf            # 48.97 + 16.42 GB
 │   └── ...-00006-of-00006.gguf                                    # 135.2 GB, the Engram table
 ├── DSpark/
-│   └── DeepSeek-V4.1-Flash-1017-DSpark-draft-Q2K-Q4K.gguf         # 4.9 GB drafter
+│   └── DeepSeek-V4.1-Flash-1214-DSpark-draft-Q2K-Q4K.gguf         # 4.9 GB drafter
 └── mmproj-BF16.gguf     # 0.97 GB
 ```
 
 Gufo finds shards 2-6 from the first one; the serve command passes shard 1.
+(Right after switching, the tree may still hold the 1017 build next to
+the 1214 one - serve names shard 1 explicitly, so the old files are
+inert; delete them once `/ready` passes, per "Switching to the 1214
+tree".)
 
 ### The Engram table
 
@@ -223,18 +258,18 @@ into the build:
 
 ```bash
 # 1. the table and the stamping script: about 203 GB
-hf download unsloth/DeepSeek-V4.1-Flash-1017-GGUF \
-  --revision dfcee0ec8d6b874c6663eca0fc55d90ab32534c8 \
-  --include 'engram/DeepSeek-V4.1-Flash-1017-engram-MXFP8.gguf_file' \
+hf download unsloth/DeepSeek-V4.1-Flash-1214-GGUF \
+  --revision d84dcdef7b153330554f89c54070152486b12b8f \
+  --include 'engram/DeepSeek-V4.1-Flash-1214-engram-MXFP8.gguf_file' \
   --include 'engram/set_split.py' --local-dir "$MODELS_DIR"
 
 # 2. the published file is stamped 1 of 1; this build wants 6 of 6
 python3 "$MODELS_DIR"/engram/set_split.py \
-  "$MODELS_DIR"/engram/DeepSeek-V4.1-Flash-1017-engram-MXFP8.gguf_file 6 6
+  "$MODELS_DIR"/engram/DeepSeek-V4.1-Flash-1214-engram-MXFP8.gguf_file 6 6
 
 # 3. link it over the shipped Q5_K shard, which Gufo then reads instead
-ln -sf ../engram/DeepSeek-V4.1-Flash-1017-engram-MXFP8.gguf_file \
-  "$MODELS_DIR"/UD-IQ2_XXS/DeepSeek-V4.1-Flash-1017-UD-IQ2_XXS-00006-of-00006.gguf
+ln -sf ../engram/DeepSeek-V4.1-Flash-1214-engram-MXFP8.gguf_file \
+  "$MODELS_DIR"/UD-IQ2_XXS/DeepSeek-V4.1-Flash-1214-UD-IQ2_XXS-00006-of-00006.gguf
 ```
 
 This project does **not** do that by default. Gufo's oracle measures the two

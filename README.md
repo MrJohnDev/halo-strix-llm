@@ -55,13 +55,19 @@ of #1822 - which is why every project now runs a released tag again - and
 v0.43.0 (2026-12-17) continues that line: batched multi-session decode
 (+7.6-10.4% on Qwen4-35B-A3B, +4.6% on the measured Flash-Next MTP shape),
 about 20% faster streamed DeepSeek V4.1 Flash decode, and a move of that
-model's engine lock to the 1214 weights release (the 1017 trees the
-projects pin stay supported as `deepseek41-1017`). On two-machine hosts it
-also serves Flash-Next and DeepSeek TP=2 over RDMA; single-host setups see
-no configuration change. The per-model projects pin `GUFO_RUNTIME_VERSION`
-and run those releases - v0.43.0 as of the 2026-12-19 check; the root
-`gufo-build` profile keeps the frozen source revision and the measured
-MTP-4 configuration.
+model's engine lock to the 1214 weights release (the 1017 build stays
+supported as `deepseek41-1017`); v0.44.0 (2026-12-20) raises Qwen4
+prefill at very long context (+13% at 512K tokens, +32% at 1M, #2250),
+adds two more bit-identical DeepSeek decode-kernel wins (#2137, #2138)
+and sizes caches correctly in containers with small GPU heaps (#2165).
+0.44's breaking changes are two-machine-only: TP control traffic now
+defaults to RDMA (#2214) and the benchmark file format changed.
+On two-machine hosts 0.43+ also serves Flash-Next and DeepSeek TP=2 over
+RDMA; single-host setups see no configuration change. The per-model
+projects pin `GUFO_RUNTIME_VERSION` and run those releases - v0.44.0 as
+of the 2026-12-23 check - and the DeepSeek project moved its weights to
+the 1214 tree with that release's lock; the root `gufo-build` profile
+keeps the frozen source revision and the measured MTP-4 configuration.
 
 ## Files
 
@@ -284,7 +290,7 @@ prefill throughput or thermally steady-state behavior.
 ## Image identity
 
 - Gufo official runtime image: every per-model project pins
-  `GUFO_RUNTIME_VERSION=0.43.0` (released 2026-12-17), so all five run the
+  `GUFO_RUNTIME_VERSION=0.44.0` (released 2026-12-20), so all five run the
   same released tag. The floors differ, and they are what each project's
   README explains: 0.40.0 was the first build with the DFlash2 drafter and
   Qwen4 35B-A3B support, 0.41.0 adds the DFlash2 drafter for Qwen4 itself,
@@ -297,10 +303,13 @@ prefill throughput or thermally steady-state behavior.
   release in v0.42.0, so the project has moved off the `edge` digest it
   pinned onto the tag - see
   [that project's README](gufo_Qwen4-35B-A3B_Q6_K_XL/README.md#why-this-project-needed-0420).
-  The 0.42.0 to 0.43.0 bump is a tag bump everywhere: the Qwen projects'
-  model locks are byte-identical through v0.41.0 to v0.43.0, and the
-  DeepSeek project's 1017 tree is what the 0.43.0 lock pins as
-  `deepseek41-1017`, so no project re-downloads anything.
+  The Qwen projects ride 0.43.0 and 0.44.0 as pure tag bumps - their
+  model locks are byte-identical from v0.41.0 through v0.44.0. The
+  DeepSeek project is the exception with content: 0.43.0 moved the
+  engine's `deepseek41` lock to the 1214 weights release and this
+  project moved with it, so its `download`/`download-dspark` profiles
+  now fetch ~305 GB of 1214 files - see that project's README,
+  "Switching to the 1214 tree".
 - Gufo source-built image observed locally (gufo-build profile):
   `sha256:ca42c1761cc900cd823961e58d9c02ee9bf86133`.
   This is a local image ID, not a public download. `docker compose --profile

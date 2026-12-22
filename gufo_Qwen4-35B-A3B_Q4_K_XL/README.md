@@ -17,15 +17,15 @@ context; text, images, video. Source
 revision `3260a77d6f04ad2a5b227b1915b6a1d148140fad` (HEAD as checked
 2026-12-10). Against the previous pin `3ef64303` this carries Qwen's
 December 7 MTP update (`400b9113`, what `models.lock.json` pins in gufo
-0.41.0 through 0.43.0): shard 1 of each quant changed - the built-in MTP head, now 8-21%
+0.41.0 through 0.44.0): shard 1 of each quant changed - the built-in MTP head, now 8-21%
 faster at 1-8 users and 21-41% at depth - while shard 2 and the engram
 files are byte-identical, so a re-download only refetches the ~24.7 GB
 shard 1. Against `400b9113` HEAD adds only `MTP/` files this project does
 not fetch; unsloth's new `MTP/dflash-*.gguf` drafter copy is not
 byte-identical to gufo-org's, which `download-dflash2` pins.
 
-> **Engine support.** `example.env` pins `GUFO_RUNTIME_VERSION=0.43.0`
-> (2026-12-17). The floors are lower: v0.41.0 (2026-12-08) is the first
+> **Engine support.** `example.env` pins `GUFO_RUNTIME_VERSION=0.44.0`
+> (2026-12-20). The floors are lower: v0.41.0 (2026-12-08) is the first
 > release that runs the DFlash2 drafter on Qwen4 (`serve` needs it), and
 > v0.40.0 (2026-12-04) the first that contains `qwen4exp` at all - the
 > older 0.39.0 refuses the checkpoint with an unknown-architecture error -
@@ -39,9 +39,16 @@ byte-identical to gufo-org's, which `download-dflash2` pins.
 > median decode +7.6% at one user, +7.8% at four and +10.4% at eight, with
 > prefill unchanged and identical output (December 13, 2026); #2088 speeds
 > up deep-context MTP and DFlash2 decoding and #2002 reads BF16 projections
-> from a lossless 12.25-bit copy. The model lock file is byte-identical
-> from v0.41.0 through v0.43.0, so the weights, drafter and sidecar pins
-> here are unchanged.
+> from a lossless 12.25-bit copy. 0.44.0 follows with #2250 (deep
+> prompt-row selection without the score matrix): its notes put Qwen4
+> prefill at very long context **+13% at 512K tokens and +32% at 1M** -
+> directly the shape this profile serves - plus #2227 (dense WMMA
+> activation staging in registers), #2229 (lockstepped batched greedy
+> DFlash2) and #2237 (reduction order preserved across ROCm SDKs). The
+> release's other headline, sampled decoding 22-30% faster, holds only
+> with top-k disabled, so it is not this server's path (top_k 20 per the
+> model card). The model lock file is byte-identical from v0.41.0 through
+> v0.44.0, so the weights, drafter and sidecar pins here are unchanged.
 
 ## Serve parameters
 

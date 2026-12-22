@@ -11,7 +11,7 @@ Qwen3.8 Flash-Next UD-Q4_K_XL on the official
 | `serve-mtp` | The same API with the measured MTP-4 configuration from the repository-root comparison. |
 
 The image tag comes from `GUFO_RUNTIME_VERSION` in `.env`, pinned to
-`0.43.0` (2026-12-17). The floors are lower: `0.40.0` (2026-12-04) is the
+`0.44.0` (2026-12-20). The floors are lower: `0.40.0` (2026-12-04) is the
 first release containing the DFlash2 drafter, so `serve` needs it, and
 `serve-mtp` also runs on the `0.39.0` the root comparison validated
 Flash-Next on. What `0.43.0` brings is measured speed: its batched-decode
@@ -22,8 +22,17 @@ DFlash2 decoding in the same engine work. The qwen fixes worth naming for
 a three-session image server: #2023 (compact tool-call values parsed like
 vLLM/SGLang/llama.cpp), #1974 (Qwen tool-call order, paused-decoder
 counting) and #2066 (GTT session state budgeted where a memory cgroup
-charges it). The model lock file is byte-identical to v0.42.0's, so
-nothing here re-pins. The release also serves Flash-Next TP=2 across two
+charges it). `0.44.0` (2026-12-20) adds the qwen tool-call fixes #2183
+(the official 2026-11-07 Qwen3.8 chat template now loads) and #2184
+(reasoning ends at a runner's compact tool-call header), live
+draft-acceptance counters per session in `/slots` (#2203), and #2165 -
+host-memory caches stop being bounded by free GTT when the GPU heap is
+small, which describes this container's 512 MiB UMA carve-out. The model
+lock file is byte-identical from v0.42.0 through v0.44.0, so nothing
+here re-pins. Upstream re-measured Flash-Next on Strix Halo on December
+18 (#2174); the published AR rows run 10.7-11.4% above the October build
+they replaced - cumulative over the autumn, not a tag-on-tag jump. The
+release line also serves Flash-Next TP=2 across two
 hosts over RDMA (prefill +14-27%, decode +12-42% over one host, per
 upstream's December 16 tables) - but that needs a second Strix Halo and
 refuses the DFlash2 drafter; on this single Desktop the configuration is
