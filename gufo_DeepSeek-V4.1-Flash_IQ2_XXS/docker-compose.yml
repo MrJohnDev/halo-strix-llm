@@ -130,14 +130,18 @@ services:
       - /models/mmproj-BF16.gguf
       - --served-model-name
       - deepseek-v4.1-flash
-      # Upstream's documented shape for this model. The checkpoint declares
-      # 1,048,576 tokens (YaRN 16x over a 65,536 base) and Gufo's decode
-      # table is flat out to a 131,072-token prefix (18.75 against 18.48
-      # tokens/s AR - 1017-era rows; upstream re-measured the 1214 grid on
-      # December 19), but prefill falls off with depth and the state comes
-      # out of the expert cache.
+      # 256K of the checkpoint's declared 1,048,576 tokens (YaRN 16x
+      # over a 65,536 base). Beyond the 32K this served before, the
+      # costs are known: decode is flat out to a 131,072-token prefix
+      # (18.75 against 18.48 tokens/s AR - 1017-era rows; upstream
+      # re-measured the 1214 grid on December 19), so past 128K the
+      # depth pays in prefill (898.97 tok/s at 131,072), and each
+      # session reserves its full context before the expert store
+      # claims what is left - one session at this size peaked at
+      # 123.09 GiB of device memory, the cache filling what it was
+      # handed, not a requirement (--expert-cache-bytes is the cap).
       - --context
-      - "32768"
+      - "262144"
       - --think
       - "on"
       # Thinking on with high effort is also the model's default, as in the
