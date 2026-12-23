@@ -17,10 +17,11 @@
 # THE WEIGHTS DO NOT FIT IN MEMORY, AND THAT IS THE DESIGN. The 300.5 GB
 # UD-IQ2_XXS tree is larger than this 128 GB host: Gufo keeps the dense
 # weights (7.0 GiB) resident and reads the routed experts (146.1 GiB) from
-# the SSD into a cache that fills whatever memory the sessions and the
-# prompt cache leave, and streams the Engram table - the sixth shard - a few
-# rows per token, so that shard costs no model memory. Put MODELS_DIR on a
-# fast NVMe drive: decode speed is a function of the route-hit rate of that
+# the SSD into a cache - claimed after the sessions and the prompt cache,
+# and capped here at upstream's Strix Halo value of 92 GiB
+# (--stream-experts --expert-cache-bytes, see the serve command) - and
+# streams the Engram table, the sixth shard, a few rows per token, so that
+# shard costs no model memory. Put MODELS_DIR on a fast NVMe drive: decode speed is a function of the route-hit rate of that
 # cache, not of a warm page cache.
 #
 # RUNTIME FLOOR: v0.41.0 (2026-12-08) - deepseek41flash arrived there
@@ -128,6 +129,24 @@ services:
       # request fails and /v1/models reports text-only input modalities.
       - --mmproj
       - /models/mmproj-BF16.gguf
+      # Expert streaming, stated explicitly the way upstream's Strix Halo
+      # recipe does it (gufo docs/models/deepseek-v4.1-flash.md, "Run"):
+      # the loader uploads the 7.0 GiB of dense weights and keeps the
+      # 146.1 GiB of routed experts on the SSD, cached in host memory. The
+      # engine would stream by itself too (a resident build would leave
+      # this host far under 4 GiB), but the flag names the mode outright
+      # and survives a future quant swap.
+      - --stream-experts
+      # Upstream's measured Strix Halo value: 92 GiB (98784247808 bytes).
+      # This host lets the GPU map 124 GiB (amdgpu.gttsize=126976, root
+      # README), so 92 GiB of expert cache plus the 7.0 GiB of dense
+      # weights, the one session's reservation and the prompt-cache
+      # backing fit with room to spare - instead of the uncapped fill that
+      # measured the 123.09 GiB device peak quoted under "Loading" in the
+      # README. Upstream's published performance table for this machine is
+      # measured through exactly this cache size.
+      - --expert-cache-bytes
+      - "98784247808"
       - --served-model-name
       - deepseek-v4.1-flash
       # 256K of the checkpoint's declared 1,048,576 tokens (YaRN 16x
@@ -137,9 +156,10 @@ services:
       # re-measured the 1214 grid on December 19), so past 128K the
       # depth pays in prefill (898.97 tok/s at 131,072), and each
       # session reserves its full context before the expert store
-      # claims what is left - one session at this size peaked at
-      # 123.09 GiB of device memory, the cache filling what it was
-      # handed, not a requirement (--expert-cache-bytes is the cap).
+      # claims what is left - before this project pinned the cache, one
+      # session at this size peaked at 123.09 GiB of device memory, the
+      # uncapped store filling what it was handed; the
+      # --expert-cache-bytes cap above is what bounds it now.
       - --context
       - "262144"
       - --think
@@ -185,7 +205,8 @@ services:
     # The one-shot Hugging Face fetcher image built at the repository root
     # (docker compose --profile download-gufo build download-gufo).
     # pull_policy never keeps this profile build- and pull-free. About
-    # 285 GB, resumable. create_host_path stays off so a typo in MODELS_DIR
+    # 301 GB (the 300.5 GB tree plus the 0.97 GB sidecar), resumable.
+    # create_host_path stays off so a typo in MODELS_DIR
     # fails instead of fetching into an empty tree on the wrong disk.
     pull_policy: never
     image: hf-model-downloader:local

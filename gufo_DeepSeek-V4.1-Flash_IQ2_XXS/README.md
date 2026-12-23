@@ -6,9 +6,9 @@ profiles:
 
 | Profile | What it does |
 | --- | --- |
-| `download` | One-shot fetch of the six shards and the vision sidecar (~285 GB), then exits. Builds nothing: reuses the `hf-model-downloader:local` image already built at the repository root. |
+| `download` | One-shot fetch of the six shards and the vision sidecar (~301 GB: the 300.5 GB tree plus the 0.97 GB sidecar), then exits. Builds nothing: reuses the `hf-model-downloader:local` image already built at the repository root. |
 | `download-dspark` | One-shot fetch of the 4.9 GB DSpark drafter from `Lucebox/DeepSeek-V4.1-Flash-1214-ROCMFP-GGUF` into `MODELS_DIR/DSpark/`, then exits. |
-| `serve` | OpenAI-compatible API on ${API_PORT:-18080} as `deepseek-v4.1-flash`, speculating with the **DSpark drafter** - the only speculative mode this model has. |
+| `serve` | OpenAI-compatible API on ${API_PORT:-18080} as `deepseek-v4.1-flash`, streaming the routed experts through a 92 GiB cache (upstream's Strix Halo pair `--stream-experts --expert-cache-bytes`) and speculating with the **DSpark drafter** - the only speculative mode this model has. |
 
 The model (`deepseek41`, `general.size_label` 748B-A16B): 40 layers, 384
 routed experts per layer with the top 6 plus one shared expert, an Engram
@@ -113,11 +113,25 @@ sessions and the prompt cache leave (about 95-100 GiB on this host) and is
 sized *after* them, with 2 GiB of headroom - which is why this project serves
 one session instead of the three the Qwen4 projects run: each session
 reserves memory for a full context before the store claims what is left.
+
+The serve command pins the store the way upstream's Strix Halo recipe does
+(gufo [`docs/models/deepseek-v4.1-flash.md`](https://github.com/gufo-org/gufo/blob/master/docs/models/deepseek-v4.1-flash.md)):
+**`--stream-experts`** names the mode outright - the engine would stream on
+its own, since a resident build would leave this host far under the 4 GiB
+trigger - and **`--expert-cache-bytes 98784247808`** fixes the cache at the
+92 GiB through which upstream's published performance table for this machine
+was measured. The kernel lets the GPU map 124 GiB here
+(`amdgpu.gttsize=126976`, root README), so the capped store, the dense
+weights, the one session's reservation and the prompt-cache backing fit with
+room, and the budget is a measured constant rather than whatever the default
+fill happens to leave - the uncapped version measured a 123.09 GiB device
+peak ("Loading", below).
 Two knobs worth knowing before tuning:
 
-- `--expert-cache-bytes N` caps the cache to leave memory for other work and
-  implies streaming, which Gufo already does here by itself. Set it when
-  something else on the host needs the RAM, not to chase a number.
+- `--expert-cache-bytes` is set here to upstream's 92 GiB. Lower it when
+  something else on the host needs the RAM; it is a measured budget, not a
+  number to chase upward. Dropping the flag entirely hands the store back
+  its default fill of the remaining memory.
 - `MODEL.gguf.expert-tails`, written by gufo's
   `tools/models/deepseek41flash/pack_expert_tails.py` onto a **second** NVMe
   drive, splits every expert read across both drives: a cold miss drops from
@@ -183,6 +197,8 @@ entry keeps the old Q2K/Q4K drafter, sha256
 | Flag | Value | Why |
 | --- | --- | --- |
 | `--sessions` | `1` | Sessions come out of the expert cache. Gufo's multi-user rows exist (8 users at 4,096 tokens of context each), but they are throughput, not latency, and a smaller cache costs every decode step. |
+| `--stream-experts` | | Upstream's Strix Halo recipe names the mode instead of leaning on the engine's own trigger (a resident build would leave this host under 4 GiB, which streams by itself); the flag keeps the design explicit through a quant swap. |
+| `--expert-cache-bytes` | `98784247808` | The 92 GiB upstream measures this machine through. Within the 124 GiB the kernel maps for the GPU (`amdgpu.gttsize=126976`) it leaves room for the dense weights, the session reservation and the prompt cache; the uncapped default fill measured a 123.09 GiB device peak. |
 | `--context` | `262144` | A quarter of the checkpoint's declared 1,048,576. Decode is flat out to a 131,072-token prefix (18.75 against 18.48 tokens/s AR), so depth past 128K pays in prefill (898.97 tok/s at 131,072, still falling), and the session reserves this full window before the expert store claims what is left - one session here measured 123.09 GiB device peak, the cache filling what it was handed ("Loading", below). Raise further with the state pool, not the weights, in mind. |
 | `--think on` + `--reasoning-effort high` | | Thinking on with `high` effort is the model's own default, as in the DeepSeek API. Per request: `reasoning_effort` (`xhigh`/`high`/`low`/`off`, or `"none"` / `enable_thinking: false` against a `--think off` server), and `reasoning_budget_tokens` for a hard cutoff. |
 | `--temperature 1.0 --top-p 1.0` | | The checkpoint's own `general.sampling.temp` / `general.sampling.top_p`. No top_k is declared, and `min_p 0.0`, `presence_penalty 0.0` and `repetition_penalty 1.0` are engine defaults. |
@@ -322,6 +338,36 @@ The same applies to the 202.8 GB MXFP8 table in
 [The Engram table](#the-engram-table): its `hf download` needs
 `HF_HUB_DISABLE_XET=0` as well.
 
+## Before the first serve: lay the files out contiguously
+
+A streamed store is only as fast as its misses, and a 300 GB download can
+leave its files scattered on the drive. Upstream rewrites each file once
+before the first start and puts the effect at **3.40 to 3.67 GiB/s of expert
+reads** on Strix Halo (December 2026,
+[`docs/models/deepseek-v4.1-flash.md`](https://github.com/gufo-org/gufo/blob/master/docs/models/deepseek-v4.1-flash.md)).
+Run it after the downloads finish, with Gufo stopped - a running server keeps
+the old files on disk and doubles the cost - and with nothing else writing to
+the drive. `mv` works file by file, but the rewrite of the 135.2 GB Engram
+shard needs that much free space beside it:
+
+```bash
+cd gufo_DeepSeek-V4.1-Flash_IQ2_XXS
+source .env
+DD=$(command -v gnudd || echo dd)   # Ubuntu 26.04's own dd fails on direct I/O
+find "$MODELS_DIR/UD-IQ2_XXS" -name '*.gguf' | while read -r f; do
+  "$DD" if="$f" of="$f.tmp" bs=16M iflag=direct oflag=direct conv=fsync &&
+    find "$MODELS_DIR" -samefile "$f" ! -path "$f" -exec ln -f "$f.tmp" {} \; &&
+    mv "$f.tmp" "$f"
+done
+```
+
+Upstream closes the same loop with `gufo model verify deepseek41`, which
+checks a `gufo model install` tree against the lock; this project's tree is
+built by the `download` profile from the same pinned revision, so the check
+here is the file list and sizes above (the lock's per-shard sha256s are
+restated in the download profile's comments, and re-hashing all 300 GB with
+`sha256sum` is the paranoid version).
+
 ## Run
 
 ```bash
@@ -336,8 +382,10 @@ mkdir -p "$MODELS_DIR" "$CACHE_DIR"
 # Shard 6 (135.2 GB) is over the regular CDN's 50 GB per-file cap: on a fresh
 # tree - or to fetch just that shard - prefix the next command with
 # HF_HUB_DISABLE_XET=0 ("Downloading shard 6" above).
-docker compose --profile download run --rm download               # ~285 GB, resumable
+docker compose --profile download run --rm download               # ~301 GB, resumable
 docker compose --profile download-dspark run --rm download-dspark     # the drafter
+# downloads done? lay the files out contiguously once
+# ("Before the first serve" above), then:
 docker compose --profile serve up -d
 curl --fail http://127.0.0.1:18080/ready
 ```
@@ -346,9 +394,11 @@ Loading is not the slow part: Gufo reached HTTP readiness from cold files in
 23.45 s with the drafter loaded and 262,144 context, because only the 7.0 GiB
 of dense weights has to be read. The **first requests** are - the expert
 cache starts empty, and its warm-up is where the route-hit rate comes from.
-Peak device memory measured 123.09 GiB with one session at 262,144 context:
-that is the cache filling what it was handed, not a requirement, and
-`--expert-cache-bytes` is the cap.
+Peak device memory measured 123.09 GiB with one session at 262,144 context
+before the store was pinned: that was the uncapped cache filling what it was
+handed. The serve command's `--expert-cache-bytes 98784247808` is what
+bounds it now, keeping the peak clear of the 124 GiB the kernel maps for the
+GPU (`amdgpu.gttsize=126976`, root README).
 
 `['text', 'image']` from `/v1/models` confirms the vision sidecar loaded;
 image positions route with the gates' image bias and take no Engram term.
