@@ -2,15 +2,15 @@
 
 Serving models day-to-day lives in the standalone per-model projects of
 this repository - `gufo_Qwen3.8-Flash-Next_Q4_K_XL/`, the three
-`gufo_Qwen4-35B-A3B_*_K_XL/` quants and
-`gufo_DeepSeek-V4.1-Flash_IQ2_XXS/` - each with its own download, drafter
-and serve profiles. The repository root keeps what those projects do not
-carry: the **frozen runtime settings** of the September 28, 2026
-measured run, a source-built Gufo serving the measured MTP-4
-configuration, and the build of the shared Hugging Face fetcher image.
-The measured runs used direct `docker run`; the inference settings here
-match those runs, and Compose adds service restart/log rotation policy,
-the model alias `qwen3.8-flash-next` and port 18080.
+`gufo_Qwen4-35B-A3B_*_K_XL/` quants and the two
+`gufo_DeepSeek-V4.1-Flash_*` quants (`IQ2_XXS` and `IQ1_M`) - each with
+its own download, drafter and serve profiles. The repository root keeps
+what those projects do not carry: the **frozen runtime settings** of
+the September 28, 2026 measured run, a source-built Gufo serving the
+measured MTP-4 configuration, and the build of the shared Hugging Face
+fetcher image. The measured runs used direct `docker run`; the inference
+settings here match those runs, and Compose adds service restart/log
+rotation policy, the model alias `qwen3.8-flash-next` and port 18080.
 
 The tuning pass was small: Gufo MTP ceilings 4/7. It selected MTP-4. This is a
 reproducible configuration, not a claim of globally optimal tuning. Calibration
@@ -65,9 +65,11 @@ defaults to RDMA (#2214) and the benchmark file format changed.
 On two-machine hosts 0.43+ also serves Flash-Next and DeepSeek TP=2 over
 RDMA; single-host setups see no configuration change. The per-model
 projects pin `GUFO_RUNTIME_VERSION` and run those releases - v0.44.0 as
-of the 2026-12-23 check - and the DeepSeek project moved its weights to
-the 1214 tree with that release's lock; the root `gufo-build` profile
-keeps the frozen source revision and the measured MTP-4 configuration.
+of the 2026-12-24 check. The DeepSeek projects serve the 1214 weights
+release that the 0.43.0 lock moved to (`UD-IQ2_XXS` is the lock's
+`deepseek41`; `UD-IQ1_M` is served by explicit path); the root
+`gufo-build` profile keeps the frozen source revision and the measured
+MTP-4 configuration.
 
 ## Files
 
@@ -82,18 +84,22 @@ keeps the frozen source revision and the measured MTP-4 configuration.
   and `fetch-models.sh`) built by the `download-gufo` profile; the
   projects' download profiles reuse it with `pull_policy: never`.
 - `gufo_Qwen3.8-Flash-Next_Q4_K_XL/`, `gufo_Qwen4-35B-A3B_Q4_K_XL/`,
-  `gufo_Qwen4-35B-A3B_Q6_K_XL/`, `gufo_Qwen4-35B-A3B_Q8_K_XL/` and
-  `gufo_DeepSeek-V4.1-Flash_IQ2_XXS/`: the projects that serve the
+  `gufo_Qwen4-35B-A3B_Q6_K_XL/`, `gufo_Qwen4-35B-A3B_Q8_K_XL/`,
+  `gufo_DeepSeek-V4.1-Flash_IQ2_XXS/` and
+  `gufo_DeepSeek-V4.1-Flash_IQ1_M/`: the projects that serve the
   models, one per model and quant. Each has a one-shot `download` and a
   drafter-fetch profile plus `serve` and - for the Qwen projects -
   `serve-mtp`, the measured MTP configuration for that model. Flash-Next
   drafts with incoai's drafter; the Qwen4 projects draft with
   `gufo-org/Qwen4-35B-A3B-DFlash2-GGUF`, the pair pinned by the engine's
   own lock, and their `serve-mtp` drafts with the MTP head embedded in the
-  quant's weights. DeepSeek V4.1 Flash has no MTP head at all: its
-  `download-dspark` profile fetches the DSpark block drafter that its
-  `serve` uses, the only speculation mode that model has. The runtime image
-  tag comes from `GUFO_RUNTIME_VERSION` and nothing is built inside them.
+  quant's weights. DeepSeek V4.1 Flash has no MTP head at all: the two
+  DeepSeek projects' `download-dspark` profiles fetch the DSpark block
+  drafter that their `serve` uses, the only speculation mode the model
+  has, and both stream the routed experts through the same 92 GiB cache
+  (`IQ2_XXS` is the lock's 300.5 GB quant, `IQ1_M` the smaller 250.4 GB
+  one with its 110.6 GB IQ4_NL Engram). The runtime image tag comes from
+  `GUFO_RUNTIME_VERSION` and nothing is built inside them.
 - [`tuned/strix-halo-performance/tuned.conf`](tuned/strix-halo-performance/tuned.conf): the host's TuneD profile.
 
 ## Model directories
@@ -127,8 +133,9 @@ hf download unsloth/Qwen3.8-Flash-Next-GGUF \
 
 Every pinned file here is under the regular Hugging Face CDN's 50 GB
 per-file cap, so the fetcher's default transport covers them; a larger file
-(the DeepSeek Engram shard, an MXFP8 engram table) needs Xet and is handled
-by `HF_HUB_DISABLE_XET=0` in the project that fetches it.
+(the DeepSeek Engram shards - 135.2 GB Q5_K in UD-IQ2_XXS, 110.6 GB IQ4_NL
+in UD-IQ1_M - or an MXFP8 engram table) needs Xet and is handled by
+`HF_HUB_DISABLE_XET=0` in the project that fetches it.
 
 The DFlash2 drafter (`incoai/Qwen3.8-Flash-Next-DFlash2-GGUF`, revision
 `4f5a39be8f0a9e9a573ac9824251830a8f4096d9`) and the Qwen4 trees are
@@ -201,11 +208,12 @@ curl --fail http://127.0.0.1:18080/ready
 
 To serve Flash-Next, Qwen4 or DeepSeek V4.1 Flash on released runtimes,
 use the per-model projects; `gufo-build` binds the same API port as their
-serve profiles, so run one at a time (`gufo_DeepSeek-V4.1-Flash_IQ2_XXS`
-additionally wants `MODELS_DIR` on a fast NVMe drive and a `CACHE_DIR` of
-its own, because its weights stream from disk). Readiness succeeds once loading finishes;
-`docker compose logs -f` shows startup. Stop any existing model server
-before using these services.
+serve profiles, so run one at a time (the two DeepSeek projects,
+`gufo_DeepSeek-V4.1-Flash_IQ2_XXS` and `gufo_DeepSeek-V4.1-Flash_IQ1_M`,
+additionally want `MODELS_DIR` on a fast NVMe drive and a `CACHE_DIR` of
+their own, because their weights stream from disk). Readiness succeeds
+once loading finishes; `docker compose logs -f` shows startup. Stop any
+existing model server before using these services.
 Both GPU devices belong to group 990 on the tested host, so `group_add` lists
 that GID once. If the two `stat` commands return different GIDs on your host,
 add the second numeric GID as another `group_add` entry in `docker-compose.yml`.
@@ -290,7 +298,7 @@ prefill throughput or thermally steady-state behavior.
 ## Image identity
 
 - Gufo official runtime image: every per-model project pins
-  `GUFO_RUNTIME_VERSION=0.44.0` (released 2026-12-20), so all five run the
+  `GUFO_RUNTIME_VERSION=0.44.0` (released 2026-12-20), so all six run the
   same released tag. The floors differ, and they are what each project's
   README explains: 0.40.0 was the first build with the DFlash2 drafter and
   Qwen4 35B-A3B support, 0.41.0 adds the DFlash2 drafter for Qwen4 itself,
@@ -305,11 +313,13 @@ prefill throughput or thermally steady-state behavior.
   [that project's README](gufo_Qwen4-35B-A3B_Q6_K_XL/README.md#why-this-project-needed-0420).
   The Qwen projects ride 0.43.0 and 0.44.0 as pure tag bumps - their
   model locks are byte-identical from v0.41.0 through v0.44.0. The
-  DeepSeek project is the exception with content: 0.43.0 moved the
-  engine's `deepseek41` lock to the 1214 weights release and this
-  project moved with it, so its `download`/`download-dspark` profiles
-  now fetch ~305 GB of 1214 files - see that project's README,
-  "Switching to the 1214 tree".
+  DeepSeek projects are the exception with content: 0.43.0 moved the
+  engine's `deepseek41` lock to the 1214 weights release; both projects
+  fetch 1214 files in their `download`/`download-dspark` profiles -
+  UD-IQ2_XXS (~301 GB before the drafter, the lock's `deepseek41` entry)
+  and UD-IQ1_M (~251 GB before the drafter, served by explicit path; see
+  `gufo_DeepSeek-V4.1-Flash_IQ1_M/README.md`, "The model and its quant",
+  and the UD-IQ2_XXS README, "Switching to the 1214 tree").
 - Gufo source-built image observed locally (gufo-build profile):
   `sha256:ca42c1761cc900cd823961e58d9c02ee9bf86133`.
   This is a local image ID, not a public download. `docker compose --profile

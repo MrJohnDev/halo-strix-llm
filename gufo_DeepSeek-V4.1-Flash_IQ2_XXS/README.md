@@ -97,8 +97,9 @@ What switching means in practice:
 
 ## Why the weights stream
 
-This is the one model in the repository that is **not** sized to fit: the
-tree is 300.5 GB and the host has 128 GB. Gufo's answer is its expert store.
+This is the larger of the repository's two streaming DeepSeek quants and is
+**not** sized to fit: the tree is 300.5 GB and the host has 128 GB. Gufo's
+answer is its expert store.
 
 | Part | Size | Where |
 | --- | ---: | --- |

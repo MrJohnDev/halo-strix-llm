@@ -28,9 +28,9 @@ HOME="${HOME:-/tmp}"
 # Files already on disk resume normally (the cap applies only to a transfer
 # starting from zero), and Xet writes byte-identical files. With Xet on the
 # chunk cache is HOME/xet - /tmp in these containers - so export HF_XET_CACHE
-# to a disk path if /tmp is small. The 135.2 GB DeepSeek Engram shard and the
-# 202.8 GB MXFP8 table are the files this concerns; every other pin here is
-# under the cap.
+# to a disk path if /tmp is small. The 135.2 GB (UD-IQ2_XXS Q5_K) and
+# 110.6 GB (UD-IQ1_M IQ4_NL) DeepSeek Engram shards and the 202.8 GB MXFP8
+# table are the files this concerns; every other pin here is under the cap.
 HF_HUB_DISABLE_XET="${HF_HUB_DISABLE_XET:-1}"
 HF_HUB_DOWNLOAD_TIMEOUT="${HF_HUB_DOWNLOAD_TIMEOUT:-30}"
 HF_HUB_ETAG_TIMEOUT="${HF_HUB_ETAG_TIMEOUT:-30}"

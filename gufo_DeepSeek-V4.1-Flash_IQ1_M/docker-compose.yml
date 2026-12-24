@@ -1,0 +1,298 @@
+# DeepSeek V4.1 Flash 1214 UD-IQ1_M on the official Gufo runtime image.
+# (unsloth/DeepSeek-V4.1-Flash-1214-GGUF; deepseek41: 748B total / 16B
+# active across 40 layers, 384 routed experts per layer with the top 6 plus
+# one shared expert, native 1,048,576-token context; text and images.)
+#
+# Three profiles:
+#   docker compose --profile download run --rm download               one-shot fetch, exits
+#   docker compose --profile download-dspark run --rm download-dspark drafter fetch, exits
+#   docker compose --profile serve up -d                              API on ${API_PORT:-18080}, DSpark
+#
+# Nothing is built: the downloaders reuse the image already built at the
+# repository root. Model paths and file lists are literal strings for
+# clarity; only short values (tag, paths, IDs) use ${...} interpolation.
+# Note: docker compose config re-serializes long values with line wraps -
+# verify such values with --format json, not grep.
+#
+# THE WEIGHTS DO NOT FIT IN MEMORY, AND THAT IS THE DESIGN. The 250.4 GB
+# UD-IQ1_M tree is larger than this 128 GB host: Gufo keeps the dense
+# weights (7.07 GiB) resident and reads the routed experts (123.1 GiB) from
+# the SSD into a cache - claimed after the sessions and the prompt cache,
+# and capped here at upstream's Strix Halo value of 92 GiB
+# (--stream-experts --expert-cache-bytes, see the serve command) - and
+# streams the Engram table, the fifth shard (110.6 GB IQ4_NL), a few rows
+# per token, so that shard costs no model memory. Put MODELS_DIR on a fast
+# NVMe drive: decode speed is a function of the route-hit rate of that
+# cache, not of a warm page cache. At 92 GiB the store holds about 75% of
+# this quant's 123.1 GiB of routed experts (the same cap holds about 63% of
+# UD-IQ2_XXS's 146.1 GiB), so IQ1_M is the lighter sibling of the
+# repository's UD-IQ2_XXS project; upstream's published Strix Halo numbers
+# are measured on UD-IQ2_XXS.
+#
+# RUNTIME FLOOR: v0.41.0 (2026-12-08) - deepseek41flash arrived there
+# (#1640, merged 2026-12-06) and the same release retired the older DeepSeek
+# V4 support (#1715), so 0.40.0 and earlier do not know this architecture at
+# all. Its expert kernels already cover the IQ1_S/IQ2_XXS/IQ2_XS/IQ2_S
+# projections this tree carries. 0.42.0 was a refresh, not a requirement
+# (hipBLASLt dispatch aborts #1899/#1865, memory-accounting fixes
+# #1363/#1894). example.env pins v0.44.0 (2026-12-20): 0.43.0 decoded
+# streamed experts about 20% faster (#1984-#1992, #2033, #2116, #2126's
+# bit-identical router/attention/indexer kernels), and 0.44.0 chains the
+# attention-output/shared-expert decode launches (#2137), permutes LDS
+# activation chunks (#2138), ranks expert-cache recency from routes past
+# the top 6 (#2230), pre-tokenizes like tokenizer.json on the 1214 weights
+# (#2228) and stops bounding host-memory caches by free GTT on a small GPU
+# heap (#2165). 0.43.0 also moved the engine's deepseek41 lock to the 1214
+# weights release; the download profiles here fetch UD-IQ1_M from that
+# same release, and the older 1017 tree stays supported as
+# deepseek41-1017. The lock's own deepseek41 file list is UD-IQ2_XXS, so
+# this project serves UD-IQ1_M by explicit shard path; README "The model
+# and its quant".
+name: gufo-deepseek-v4.1-flash-iq1-m
+
+x-runtime: &runtime
+  user: "${HOST_UID:?Set HOST_UID}:${HOST_GID:?Set HOST_GID}"
+  # Both devices share one group on the tested host. If yours differ, add
+  # the second numeric GID here once; Compose rejects duplicate list entries.
+  group_add:
+    - "${GPU_GID:?Set GPU_GID}"
+  devices:
+    - /dev/kfd:/dev/kfd
+    - /dev/dri:/dev/dri
+  ipc: host
+  ulimits:
+    memlock:
+      soft: -1
+      hard: -1
+  security_opt:
+    - no-new-privileges:true
+  logging:
+    driver: json-file
+    options:
+      max-size: 30m
+      max-file: "3"
+  restart: unless-stopped
+  stop_grace_period: 120s
+
+services:
+  serve:
+    <<: *runtime
+    profiles: [serve]
+    # Overrides the anchor's unless-stopped. A missing shard, or a runtime
+    # below 0.41.0 that has never heard of deepseek41, exits 1 within
+    # seconds, and with unlimited restarts every try walks the backbone and
+    # the drafter again; three tries catch a transient fault and then leave
+    # the service visibly down (docker compose ps) instead of spinning on
+    # the NVMe forever.
+    restart: on-failure:3
+    # The image is amd64-only and carries a fixed gufo account, so keep
+    # HOST_UID/HOST_GID at 1000:1000 (rootless Podman: see the root README).
+    image: ghcr.io/gufo-org/toolboxes/gufo-runtime:${GUFO_RUNTIME_VERSION:?Set GUFO_RUNTIME_VERSION in .env}
+    platform: linux/amd64
+    ports:
+      - "0.0.0.0:${API_PORT:-18080}:18080"
+    volumes:
+      - type: bind
+        source: "${MODELS_DIR:?Set MODELS_DIR}"
+        target: /models
+        read_only: true
+        bind:
+          create_host_path: false
+      # The prompt cache is the one thing this server writes, so it needs a
+      # path of its own: /models is mounted read-only. Gufo gives a disk
+      # cache directory to exactly one server - a second server pointed at
+      # the same directory fails at startup - so this project keeps its own,
+      # distinct from the UD-IQ2_XXS project's cache.
+      - type: bind
+        source: "${CACHE_DIR:?Set CACHE_DIR}"
+        target: /cache
+        bind:
+          create_host_path: false
+    command:
+      - gufo
+      - serve
+      - --host
+      - 0.0.0.0
+      - --port
+      - "18080"
+      # One session, deliberately. Every session reserves memory for a full
+      # context before the expert store is sized - the runner claims what is
+      # left afterwards, keeping 2 GiB of headroom - so sessions are paid
+      # for out of the cache that decides the route-hit rate, and streamed
+      # decode needs about 99% of routes to hit to reach 90% of resident
+      # speed. Gufo's 8-user rows (81.8 tokens/s AR, 85.9 DSpark, at 4,096
+      # tokens of context per user) are a throughput result, not a latency
+      # one; raising this is a trade, not a free win.
+      - --sessions
+      - "1"
+      # Image parts arrive base64-encoded, so a single photo needs a real
+      # allowance: a request's images share 3/4 of this limit (minimum 20
+      # MiB), 20 MiB per image. 0.43.0 raised the default to 128 MiB
+      # (#2021); the explicit 32 MiB is kept to cap server memory, and its
+      # 24 MiB image budget still covers one base64 photo.
+      - --max-request-bytes
+      - "33554432"
+      - llm
+      - --model
+      - /models/UD-IQ1_M/DeepSeek-V4.1-Flash-1214-UD-IQ1_M-00001-of-00005.gguf
+      # The vision sidecar from the repository root; without it every image
+      # request fails and /v1/models reports text-only input modalities.
+      - --mmproj
+      - /models/mmproj-BF16.gguf
+      # Expert streaming, stated explicitly the way upstream's Strix Halo
+      # recipe does it (gufo docs/models/deepseek-v4.1-flash.md, "Run"):
+      # the loader uploads the 7.07 GiB of dense weights and keeps the
+      # 123.1 GiB of routed experts on the SSD, cached in host memory. The
+      # engine would stream by itself too (a resident build would leave
+      # this host far under 4 GiB), but the flag names the mode outright
+      # and survives a future quant swap.
+      - --stream-experts
+      # Upstream's measured Strix Halo value: 92 GiB (98784247808 bytes).
+      # This host lets the GPU map 124 GiB (amdgpu.gttsize=126976, root
+      # README), so 92 GiB of expert cache plus the 7.07 GiB of dense
+      # weights, the one session's reservation and the prompt-cache
+      # backing fit with room to spare - instead of the uncapped fill that
+      # measured the 123.09 GiB device peak quoted under "Loading" in the
+      # UD-IQ2_XXS README. On this quant 92 GiB holds about 75% of the
+      # 123.1 GiB of routed experts; upstream's published table is measured
+      # on UD-IQ2_XXS through this same cap.
+      - --expert-cache-bytes
+      - "98784247808"
+      # Quant-suffixed alias, distinct from the UD-IQ2_XXS project's
+      # deepseek-v4.1-flash; both share the API port and accelerator, so
+      # only one server runs at a time.
+      - --served-model-name
+      - deepseek-v4.1-flash-iq1-m
+      # 256K of the checkpoint's declared 1,048,576 tokens (YaRN 16x
+      # over a 65,536 base). Beyond the 32K this served before, the
+      # costs are known: decode is flat out to a 131,072-token prefix
+      # (18.75 against 18.48 tokens/s AR - 1017-era rows; upstream
+      # re-measured the 1214 grid on December 19), so past 128K the
+      # depth pays in prefill (898.97 tok/s at 131,072), and each
+      # session reserves its full context before the expert store
+      # claims what is left - before the projects pinned the cache, one
+      # session at this size peaked at 123.09 GiB of device memory, the
+      # uncapped store filling what it was handed; the
+      # --expert-cache-bytes cap above is what bounds it now.
+      - --context
+      - "262144"
+      - --think
+      - "on"
+      # Thinking on with high effort is also the model's default, as in the
+      # DeepSeek API. Per request: reasoning_effort (xhigh/high/low/off, or
+      # "none" with --think off) and reasoning_budget_tokens for a cutoff.
+      - --reasoning-effort
+      - "high"
+      # The checkpoint's own general.sampling.* pair: temperature 1.0,
+      # top_p 1.0. It declares no top_k, and min_p 0.0, presence_penalty 0.0
+      # and repetition_penalty 1.0 are engine defaults, so nothing else here.
+      - --temperature
+      - "1.0"
+      - --top-p
+      - "1.0"
+      - --max-pending
+      - "4"
+      # Checkpoints survive a restart: Gufo restored a 24,866-token prompt
+      # from disk in 1.8 s against about 50 s from scratch (docs/cache.md).
+      # The tier is capped at 8 GiB by default; --cache-disk-bytes raises it.
+      - --cache-disk
+      - /cache
+      # DSpark: the drafter from Lucebox/DeepSeek-V4.1-Flash-1214-ROCMFP-GGUF
+      # (4.6 GiB, fetched by download-dspark) - three drafter stages with a
+      # draft-only Q2_S64 head, five sequential Q4_M256 Markov selections
+      # reranked against the target head's top 128, and a confidence head.
+      # Gufo measured 26.04 against 18.48 tokens/s at one user with a cold
+      # prefix (2026-12-04, streamed UD-IQ2_XXS on the 1017 build), 64.6
+      # tokens/s on repetitive text, and greedy output identical to plain
+      # decoding. There is no MTP
+      # profile for this model: V4.1 ships a DSpark block drafter, not an MTP
+      # head, and the drafter picks its own width (no --draft-tokens).
+      - --speculative
+      - dspark
+      - --dspark-model
+      - /models/DSpark/DeepSeek-V4.1-Flash-1214-DSpark-draft-Q2K-Q4K.gguf
+
+  download:
+    <<: *runtime
+    profiles: [download]
+    restart: "no"
+    # The one-shot Hugging Face fetcher image built at the repository root
+    # (docker compose --profile download-gufo build download-gufo).
+    # pull_policy never keeps this profile build- and pull-free. About
+    # 251 GB (the 250.4 GB tree plus the 0.97 GB sidecar), resumable.
+    # create_host_path stays off so a typo in MODELS_DIR
+    # fails instead of fetching into an empty tree on the wrong disk.
+    pull_policy: never
+    image: hf-model-downloader:local
+    volumes:
+      - type: bind
+        source: "${MODELS_DIR:?Set MODELS_DIR}"
+        target: /data
+        bind:
+          create_host_path: false
+    environment:
+      HF_REPO: unsloth/DeepSeek-V4.1-Flash-1214-GGUF
+      HF_REVISION: d84dcdef7b153330554f89c54070152486b12b8f
+      # The December 14 (1214) release, exactly the revision gufo's
+      # src/models/deepseek41flash/models.lock.json pins for deepseek41
+      # since v0.43.0 and unchanged in v0.44.0 - so same source release as
+      # gufo model install deepseek41, but the lock's file list is
+      # UD-IQ2_XXS, while this tree is the smaller UD-IQ1_M quant served by
+      # explicit path. The five UD-IQ1_M shards total 250.4 GB: 139.8 GB of
+      # backbone plus the 110.6 GB IQ4_NL Engram in shard 5, part of the
+      # build, not an optional upgrade, with Gufo reading its rows from the
+      # SSD instead of pinning it. Sizes and sha256s checked against the HF
+      # tree on 2026-12-24.
+      # Shard 5 is 110.6 GB, past the regular CDN's 50 GB per-file cap, so a
+      # plain run of this profile aborts on it with "The file is too large to
+      # be downloaded using the regular download method" (and a suggestion to
+      # pip install hf_xet, which this image already has). Shards 1-4 are all
+      # under the cap, so a tree missing only shard 5 needs just this one
+      # re-run:
+      #   HF_HUB_DISABLE_XET=0 docker compose --profile download run --rm download
+      # The fetcher reads it from the environment, and the setting is also
+      # documented in example.env and the README ("Downloading shard 5").
+      HF_INCLUDE: mmproj-BF16.gguf UD-IQ1_M/*
+      HF_HUB_DISABLE_XET: ${HF_HUB_DISABLE_XET:-1}
+      HF_TOKEN: ${HF_TOKEN:-}
+      TARGET_DIR: /data
+      HOME: /tmp
+
+  download-dspark:
+    <<: *runtime
+    profiles: [download-dspark]
+    restart: "no"
+    pull_policy: never
+    image: hf-model-downloader:local
+    # The DSpark drafter Gufo installs for this model lives in Lucebox's
+    # repository, not unsloth's, so it gets its own one-shot service. The
+    # mkdir keeps TARGET_DIR inside the mounted tree: the fetcher refuses a
+    # destination that does not exist. Repository, revision and file are
+    # the exact pair src/models/deepseek41flash/models.lock.json pins for
+    # the deepseek41 family since v0.43.0 (v0.41.0/v0.42.0 had the 1017 build
+    # of the same drafter; the lock keeps that pair under deepseek41-1017).
+    entrypoint:
+      - /bin/sh
+    command:
+      - -euc
+      - |
+        mkdir -p "$${TARGET_DIR?}"
+        exec /usr/local/bin/fetch-models.sh
+    volumes:
+      - type: bind
+        source: "${MODELS_DIR:?Set MODELS_DIR}"
+        target: /data
+        bind:
+          create_host_path: false
+    environment:
+      HF_REPO: Lucebox/DeepSeek-V4.1-Flash-1214-ROCMFP-GGUF
+      HF_REVISION: 8b218357ba980f6f20a235683ab4084b402a58a3
+      # 4,923,041,440 bytes (same size as the 1017 build), sha256
+      # 8c7f297ec5675c5c722c898ee9ce8370922012cc3c12aef7f829914a16ed034c,
+      # MIT like the target. The repository also ships an MXFP4-Q8 drafter
+      # (8.0 GB) and ROCMFP2 copies of the target itself; gufo's lock
+      # installs this Q2_K/Q4_K file.
+      HF_INCLUDE: DeepSeek-V4.1-Flash-1214-DSpark-draft-Q2K-Q4K.gguf
+      HF_TOKEN: ${HF_TOKEN:-}
+      TARGET_DIR: /data/DSpark
+      HOME: /tmp
