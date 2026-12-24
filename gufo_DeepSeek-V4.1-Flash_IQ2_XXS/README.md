@@ -216,7 +216,8 @@ per request when you want a ceiling.
 ## Prompt cache
 
 `--cache-disk` is the one part of this server that writes, so it needs a
-directory of its own: `CACHE_DIR` in `.env`, mounted read-write at
+directory of its own: `CACHE_DIR` in `.env` (default
+`/mnt/llm-data/cache/deepseek-v4.1-flash`), mounted read-write at
 `/cache`, because `MODELS_DIR` is mounted read-only. Gufo gives a disk-cache
 directory to exactly one server - a second server pointed at the same one
 fails at startup - so every project keeps its own. The tier is capped at
@@ -237,11 +238,13 @@ new) behave as documented in Gufo's `docs/cache.md`.
 
 ## Model directory
 
-`MODELS_DIR` is this project's own tree, named after the quant it serves -
-on a fast NVMe drive, with room for the download:
+`MODELS_DIR` is one tree shared by both DeepSeek projects - on a fast NVMe
+drive, with room for both downloads. Each quant's shards live in their own
+subfolder, so the common files are fetched and stored once (the UD-IQ1_M
+project fills `UD-IQ1_M/` beside this project's `UD-IQ2_XXS/`):
 
 ```text
-deepseek-v4.1-flash-iq2-xxs/
+deepseek-v4.1-flash/
 ├── UD-IQ2_XXS/          # 6 shards, 300.5 GB: 165.3 GB backbone + 135.2 GB Q5_K Engram
 │   ├── DeepSeek-V4.1-Flash-1214-UD-IQ2_XXS-00001-of-00006.gguf   # 5.8 MB
 │   ├── ...-00002-of-00006.gguf ...-00003-of-00006.gguf            # 49.96 + 49.95 GB

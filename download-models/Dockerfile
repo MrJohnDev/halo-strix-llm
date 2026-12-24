@@ -10,7 +10,7 @@ FROM python:3.13-slim
 # the only path for files past the regular CDN's 50 GB cap. It is installed
 # here and switched off by fetch-models.sh's HF_HUB_DISABLE_XET default, so
 # the "Install hf_xet" error this can produce is never a missing package.
-ARG HUGGINGFACE_HUB_VERSION=2.7.0
+ARG HUGGINGFACE_HUB_VERSION=2.8.0
 RUN pip install --no-cache-dir "huggingface_hub[hf-xet]==${HUGGINGFACE_HUB_VERSION}"
 
 COPY fetch-models.sh /usr/local/bin/fetch-models.sh

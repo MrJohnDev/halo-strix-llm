@@ -204,11 +204,12 @@ per request when you want a ceiling.
 
 `--cache-disk` is the one part of this server that writes, so it needs a
 directory of its own: `CACHE_DIR` in `.env` (default
-`/home/user/gufo-cache/deepseek-v4.1-flash-iq1-m`), mounted read-write at
+`/mnt/llm-data/cache/deepseek-v4.1-flash-iq1-m`), mounted read-write at
 `/cache`, because `MODELS_DIR` is mounted read-only. Gufo gives a disk-cache
 directory to exactly one server - a second server pointed at the same one
 fails at startup - so every project keeps its own, and this one is distinct
-from the UD-IQ2_XXS project's `.../deepseek-v4.1-flash`. The tier is capped
+from the UD-IQ2_XXS project's `.../deepseek-v4.1-flash`, even though the two
+share the model tree. The tier is capped
 at 8 GiB unless `--cache-disk-bytes` raises it, and it is what makes restarts
 cheap: Gufo restored a 24,866-token prompt from disk in 1.8 s against about
 50 s from scratch. From 0.43.0 the disk tier can also bound how long it
@@ -226,12 +227,14 @@ new) behave as documented in Gufo's `docs/cache.md`.
 
 ## Model directory
 
-`MODELS_DIR` is this project's own tree, named after the quant it serves -
-on a fast NVMe drive, with room for the download (the sibling UD-IQ2_XXS
-project keeps `...-iq2-xxs`):
+`MODELS_DIR` is one tree shared by both DeepSeek projects - on a fast NVMe
+drive, with room for both downloads. Each quant's shards live in their own
+subfolder, so the common files are fetched and stored once: the `mmproj` and
+the DSpark drafter land next to `UD-IQ1_M/` and `UD-IQ2_XXS/`, and a
+re-download skips what the other project already put there:
 
 ```text
-deepseek-v4.1-flash-iq1-m/
+deepseek-v4.1-flash/
 ├── UD-IQ1_M/          # 5 shards, 250.4 GB: 139.8 GB backbone + 110.6 GB IQ4_NL Engram
 │   ├── DeepSeek-V4.1-Flash-1214-UD-IQ1_M-00001-of-00005.gguf   # 5.8 MB
 │   ├── ...-00002-of-00005.gguf ...-00003-of-00005.gguf            # 49.71 + 49.29 GB
